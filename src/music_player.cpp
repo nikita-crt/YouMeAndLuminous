@@ -620,7 +620,7 @@ void render_music_player_2000s(SDL_Renderer *r, const Museum &museum, const VnEn
                    FontKind::Body);
 
     // Soft top-right rounded status pill
-    const char *badge_lbl = is_playing ? "Now Playing" : "Ash Deck";
+    const char *badge_lbl = is_playing ? "Now Playing" : "Rose Deck";
     ui_fill_round_rect(r, 344, 15, 118, 20, 10, {10, 22, 19, 232});
     ui_stroke_round_rect(r, 344, 15, 118, 20, 10, {86, 184, 154, 220});
     ui_draw_diamond(r, 356, 25, 3, is_playing ? Col{112, 216, 184, 255} : Col{112, 168, 150, 220});
