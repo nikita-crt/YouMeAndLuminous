@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Build a complete PSP/PC-ready data/ pack for You and Me and Her (Totono).
+
+Pure Python Nitroplus NPK3 (AES-256-CBC + zstd) + Squirrel RIQS converter —
+zero Mono, zero ffmpeg, zero copyrighted game assets bundled!
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import os
+import shutil
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import List, Tuple
+
+from PIL import Image
+
+TOOLS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS_DIR))
+import npk3_extract
+import pack_pak
+import sq_compile
+
+PSP_W, PSP_H = 480, 272
+
+
+def resize_bg(raw: bytes, dst: Path) -> bool:
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            rgb = im.convert("RGB")
+            if rgb.size != (PSP_W, PSP_H):
+                rgb = rgb.resize((PSP_W, PSP_H), Image.Resampling.LANCZOS)
+            rgb.save(dst, format="PNG", optimize=False)
+        return True
+    except Exception:
+        return False
+
+
+def resize_char(raw: bytes, dst: Path) -> bool:
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            rgba = im.convert("RGBA")
+            tw = max(1, round(PSP_H * rgba.width / rgba.height))
+            if rgba.height != PSP_H:
+                rgba = rgba.resize((tw, PSP_H), Image.Resampling.LANCZOS)
+            rgba.save(dst, format="PNG", optimize=False)
+        return True
+    except Exception:
+        return False
+
+
+def build_audio(sound_npk: Path, key: bytes, out_bgm: Path, out_se: Path) -> Tuple[set[str], set[str]]:
+    out_bgm.mkdir(parents=True, exist_ok=True)
+    out_se.mkdir(parents=True, exist_ok=True)
+    known_bgm: set[str] = set()
+    known_se: set[str] = set()
+    with npk3_extract.NpkArchive(sound_npk, key) as arc:
+        for ent in arc.entries:
+            norm = ent.path.lower()
+            if not norm.endswith(".ogg"):
+                continue
+            stem = Path(norm).stem.lower()
+            if norm.startswith("media/sound/bgm/"):
+                known_bgm.add(stem)
+                dst = out_bgm / f"{stem}.ogg"
+                if not dst.exists():
+                    dst.write_bytes(arc.read(ent))
+            elif norm.startswith("media/sound/se/"):
+                known_se.add(stem)
+                dst = out_se / f"{stem}.ogg"
+                if not dst.exists():
+                    dst.write_bytes(arc.read(ent))
+    return known_bgm, known_se
+
+
+def build_voices(voice_npk: Path, key: bytes, out_pak: Path, tmp_dir: Path) -> set[str]:
+    known: set[str] = set()
+    vdir = tmp_dir / "voices"
+    vdir.mkdir(parents=True, exist_ok=True)
+    with npk3_extract.NpkArchive(voice_npk, key) as arc:
+        for ent in arc.entries:
+            norm = ent.path.lower()
+            if not norm.endswith(".ogg") or not norm.startswith("media/voice/"):
+                continue
+            rel = norm[len("media/voice/") :]
+            stem_slash = os.path.splitext(rel)[0]
+            known.add(stem_slash)
+            if not out_pak.exists():
+                flat_name = stem_slash.replace("/", "_") + ".ogg"
+                (vdir / flat_name).write_bytes(arc.read(ent))
+    if not out_pak.exists() and any(vdir.iterdir()):
+        pack_pak.pack_dir_to_pak(vdir, out_pak)
+        shutil.rmtree(vdir, ignore_errors=True)
+    return known
+
+
+def build_images(
+    cg_npk: Path, key: bytes, out_bg: Path, out_char: Path, workers: int
+) -> Tuple[set[str], set[str], set[str]]:
+    out_bg.mkdir(parents=True, exist_ok=True)
+    out_char.mkdir(parents=True, exist_ok=True)
+    known_bgs: set[str] = set()
+    known_cgs: set[str] = set()
+    known_sts: set[str] = set()
+
+    with npk3_extract.NpkArchive(cg_npk, key) as arc:
+        bg_jobs: List[Tuple[npk3_extract.NpkEntry, Path]] = []
+        st_jobs: List[Tuple[npk3_extract.NpkEntry, Path]] = []
+        for ent in arc.entries:
+            norm = ent.path.lower()
+            if not norm.endswith((".png", ".jpg")):
+                continue
+            stem = Path(norm).stem.lower()
+            if norm.startswith("media/cg/bg/"):
+                known_bgs.add(stem)
+                dst = out_bg / f"{stem}.png"
+                if not dst.exists():
+                    bg_jobs.append((ent, dst))
+            elif norm.startswith("media/cg/ev/"):
+                known_cgs.add(stem)
+                dst = out_bg / f"{stem}.png"
+                if not dst.exists():
+                    bg_jobs.append((ent, dst))
+            elif norm.startswith("media/cg/st/"):
+                known_sts.add(stem)
+                dst = out_char / f"{stem}.png"
+                if not dst.exists():
+                    st_jobs.append((ent, dst))
+
+        print(f"Converting {len(bg_jobs)} BGs/CGs and {len(st_jobs)} sprites ({workers} threads)...")
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = []
+            for ent, dst in bg_jobs:
+                raw = arc.read(ent)
+                futs.append(ex.submit(resize_bg, raw, dst))
+            for f in futs:
+                f.result()
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = []
+            for ent, dst in st_jobs:
+                raw = arc.read(ent)
+                futs.append(ex.submit(resize_char, raw, dst))
+            for f in futs:
+                f.result()
+
+    return known_bgs, known_cgs, known_sts
+
+
+def build_scripts(
+    script_npk: Path,
+    key: bytes,
+    out_scripts: Path,
+    valid_bgs: set[str],
+    valid_cgs: set[str],
+    valid_sts: set[str],
+    valid_bgms: set[str],
+    valid_ses: set[str],
+    valid_voices: set[str],
+) -> dict:
+    out_scripts.mkdir(parents=True, exist_ok=True)
+    totals = {"scenes": 0, "lines": 0, "voices": 0, "bgs": 0, "cgs": 0, "bgms": 0, "choices": 0, "jumps": 0}
+    order: List[str] = []
+
+    with npk3_extract.NpkArchive(script_npk, key) as arc:
+        nut_entries = sorted(
+            (
+                e
+                for e in arc.entries
+                if e.path.lower().startswith("media/script/nut/")
+                and e.path.lower().endswith(".nut")
+                and not Path(e.path).stem.lower().startswith(("0_", "zdbg"))
+            ),
+            key=lambda e: Path(e.path).stem.lower(),
+        )
+        for idx, ent in enumerate(nut_entries):
+            stem = Path(ent.path).stem.lower()
+            nxt = Path(nut_entries[idx + 1].path).stem.lower() if idx + 1 < len(nut_entries) else ""
+            nut_fn = sq_compile.parse_nut(arc.read(ent))
+            lang_path = f"media/script/lang/en/{stem}.nut"
+            lang_map = (
+                sq_compile.extract_lang_map(sq_compile.parse_nut(arc.read(lang_path)))
+                if arc.has(lang_path)
+                else {}
+            )
+            blob, st = sq_compile.compile_scene(
+                stem,
+                nut_fn,
+                lang_map,
+                valid_bgs,
+                valid_cgs,
+                valid_sts,
+                valid_bgms,
+                valid_ses,
+                valid_voices,
+                fallback_next=nxt,
+            )
+            (out_scripts / f"{stem}.lrvn").write_bytes(blob)
+            order.append(stem)
+            totals["scenes"] += 1
+            for k in ("lines", "voices", "bgs", "cgs", "bgms", "choices", "jumps"):
+                totals[k] += st[k]
+
+    (out_scripts / "order.txt").write_text("\n".join(order) + "\n", encoding="utf-8")
+    return totals
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Build Totono PSP/PC data pack (HDD-friendly).")
+    ap.add_argument("--game-dir", type=Path, required=True, help="Path containing *.npk archives")
+    ap.add_argument("--work", type=Path, required=True, help="Output work dir (creates psp_data/)")
+    ap.add_argument("--no-voices", action="store_true")
+    ap.add_argument("--workers", type=int, default=max(2, os.cpu_count() or 4))
+    args = ap.parse_args()
+
+    out = args.work / "psp_data"
+    tmp = args.work / "_tmp_totono"
+    out.mkdir(parents=True, exist_ok=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+
+    edition, key = npk3_extract.detect_totono_key(args.game_dir / "script.npk")
+    print(f"Detected You and Me and Her ({edition}) NPK3 archive.")
+
+    t0 = time.time()
+    print("1/4 Extracting audio (sound.npk -> bgm/ + se/)...")
+    known_bgm, known_se = build_audio(args.game_dir / "sound.npk", key, out / "bgm", out / "se")
+    print(f"    BGM={len(known_bgm)}, SE={len(known_se)} ({time.time() - t0:.1f}s)")
+
+    print("2/4 Packing voices (voice.npk -> voice.pak)...")
+    known_voices: set[str] = set()
+    if not args.no_voices:
+        known_voices = build_voices(args.game_dir / "voice.npk", key, out / "voice.pak", tmp)
+    print(f"    Voices={len(known_voices)} ({time.time() - t0:.1f}s)")
+
+    print("3/4 Converting cg.npk (BGs, CGs & sprites -> 480x272)...")
+    known_bgs, known_cgs, known_sts = build_images(
+        args.game_dir / "cg.npk", key, out / "bg", out / "char", args.workers
+    )
+    print(
+        f"    BGs={len(known_bgs)}, CGs={len(known_cgs)}, Sprites={len(known_sts)} ({time.time() - t0:.1f}s)"
+    )
+
+    print("4/4 Compiling script.npk (Squirrel RIQS -> LRVN v1)...")
+    totals = build_scripts(
+        args.game_dir / "script.npk",
+        key,
+        out / "scripts",
+        known_bgs,
+        known_cgs,
+        known_sts,
+        known_bgm,
+        known_se,
+        known_voices,
+    )
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(f"DONE in {time.time() - t0:.1f}s -> {out}")
+    print(totals)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

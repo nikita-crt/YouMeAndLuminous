@@ -1,0 +1,206 @@
+name: Build & Release
+
+# Builds PSP EBOOT.PBP, Linux YouMeAndLuminousSetup-x86_64.AppImage (with bundled EBOOT.PBP),
+# and Windows YouMeAndLuminous.exe + YouMeAndLuminousSetup.exe (100% pure Python — no Mono, no ffmpeg!).
+# ZERO copyrighted game files are ever built, bundled, or uploaded.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  psp:
+    name: PSP (EBOOT.PBP)
+    runs-on: ubuntu-latest
+    container: pspdev/pspdev:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure & build EBOOT.PBP
+        run: |
+          psp-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+          ls -lh build/EBOOT.PBP
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: psp-eboot
+          path: build/EBOOT.PBP
+
+  windows-build:
+    name: Windows (Player + Setup.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-SDL2_ttf
+            mingw-w64-ucrt-x86_64-SDL2_image
+            mingw-w64-ucrt-x86_64-SDL2_mixer
+            mingw-w64-ucrt-x86_64-libvorbis
+
+      - name: Build YouMeAndLuminous.exe
+        shell: msys2 {0}
+        run: |
+          mkdir -p dist_win/pc_bin
+          g++ -std=c++17 -O2 -Wall -Wextra -mwindows \
+            src/main.cpp src/museum.cpp src/music_player.cpp \
+            src/pak_archive.cpp src/soft_ui.cpp src/theme.cpp src/vn_engine.cpp \
+            $(pkg-config --cflags --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer vorbisfile vorbis ogg) -lz \
+            -o dist_win/pc_bin/YouMeAndLuminous.exe
+          ldd dist_win/pc_bin/YouMeAndLuminous.exe | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -r cp -t dist_win/pc_bin/
+          ls -lh dist_win/pc_bin/YouMeAndLuminous.exe
+
+      - name: Set up Python & build YouMeAndLuminousSetup.exe
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bundle GUI installer with PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip pillow pyinstaller certifi
+          python -c "from PIL import Image; Image.open('assets/logo_120.png').convert('RGBA').save('assets/logo.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128)])"
+          pyinstaller --noconfirm --onefile --windowed `
+            --name YouMeAndLuminousSetup `
+            --icon assets/logo.ico `
+            --collect-data certifi `
+            --add-data "tools/ypf_extract.py;." `
+            --add-data "tools/ystb_compile.py;." `
+            --add-data "tools/build_dead_data.py;." `
+            --add-data "tools/pack_pak.py;." `
+            --add-data "assets/logo_120.png;." `
+            tools/setup_gui.py
+          Copy-Item dist/YouMeAndLuminousSetup.exe dist_win/YouMeAndLuminousSetup.exe
+          Remove-Item assets/logo.ico -Force -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-bundle
+          path: dist_win
+
+  linux-appimage:
+    name: Linux (Setup Installer AppImage)
+    needs: [psp]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: psp-eboot
+          path: psp_eboot
+
+      - name: Install SDL2, Python/Tk & AppImage deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config curl file libglib2.0-0 libpng-dev zlib1g-dev \
+            python3 python3-pip python3-tk \
+            libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev libsdl2-mixer-dev libvorbis-dev
+          python3 -m pip install --upgrade pip pillow pyinstaller certifi
+
+      - name: Build YouMeAndLuminousSetup-x86_64.AppImage
+        run: |
+          chmod +x packaging/appimage/build.sh
+          EBOOT_PATH="$PWD/psp_eboot/EBOOT.PBP" APPIMAGE_EXTRACT_AND_RUN=1 packaging/appimage/build.sh out/appimage
+
+      - name: Smoke-test AppImage
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 out/appimage/YouMeAndLuminousSetup-x86_64.AppImage --version
+          APPIMAGE_EXTRACT_AND_RUN=1 out/appimage/YouMeAndLuminousSetup-x86_64.AppImage --help
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: out/appimage/YouMeAndLuminousSetup-x86_64.AppImage
+
+  release:
+    name: Package & Release
+    needs: [psp, windows-build, linux-appimage]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: psp-eboot
+          path: bundle
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-bundle
+          path: bundle
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+          path: appimage
+
+      - name: Zip Windows + PSP bundle (engine only, zero game assets)
+        run: |
+          cd bundle && zip -r ../LuminousDead-Windows-and-PSP.zip .
+          ls -lh ../LuminousDead-Windows-and-PSP.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LuminousDead-Windows-and-PSP
+          path: LuminousDead-Windows-and-PSP.zip
+
+      - uses: actions/checkout@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          path: notes_repo
+          sparse-checkout: RELEASE_NOTES.md
+          sparse-checkout-cone-mode: false
+
+      - name: Extract formatted release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: notes
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          echo "name=Luminous Dead ${VER}" >> "$GITHUB_OUTPUT"
+          python3 - "$TAG" <<'PY'
+          import re, sys
+          from pathlib import Path
+          tag = sys.argv[1]
+          p = Path("notes_repo/RELEASE_NOTES.md")
+          txt = p.read_text(encoding="utf-8") if p.is_file() else ""
+          m = re.search(rf"^## {re.escape(tag)}\s*\n(.*?)(?=^---\s*$|^## v|\Z)", txt, re.M | re.S)
+          body = m.group(1).strip() if m else ""
+          Path("release_body.md").write_text(body, encoding="utf-8")
+          print(f"Extracted {len(body)} chars for {tag}")
+          PY
+
+      - name: Attach to GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ steps.notes.outputs.name }}
+          body_path: release_body.md
+          generate_release_notes: false
+          files: |
+            bundle/EBOOT.PBP
+            LuminousDead-Windows-and-PSP.zip
+            appimage/LuminousDeadSetup-x86_64.AppImage
