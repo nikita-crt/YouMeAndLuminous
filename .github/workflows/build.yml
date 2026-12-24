@@ -181,7 +181,7 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           VER="${TAG#v}"
-          echo "name=Luminous Dead ${VER}" >> "$GITHUB_OUTPUT"
+          echo "name=You Me and Luminous ${VER}" >> "$GITHUB_OUTPUT"
           python3 - "$TAG" <<'PY'
           import re, sys
           from pathlib import Path
