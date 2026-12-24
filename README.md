@@ -1,80 +1,76 @@
-<p align="center">
-  <img src="docs/assets/you-me-and-luminous.png" width="120" alt="You Me and Luminous logo" />
-</p>
+<div align="center">
 
-<h1 align="center">You Me and Luminous</h1>
+<img src="docs/assets/you-me-and-luminous.png" alt="You Me and Luminous logo" width="160">
 
-<p align="center">
-  <b>PSP, PPSSPP, Linux &amp; Windows port of <i>You and Me and Her: A Love Story</i> (Totono, Nitroplus)</b><br/>
-  Pure-Python NPK3 + Squirrel RIQS converter · Built on the <b>Luminous Series</b> C++17 / SDL2 engine
-</p>
+# You Me and Luminous
+
+Bring your legal PC copy of **You and Me and Her: A Love Story (Totono)** (Nitroplus `NPK3`) to **PSP**, **PPSSPP**, **Windows**, and **Linux**.
+
+![Platform](https://img.shields.io/badge/platform-PSP%20%7C%20PPSSPP%20%7C%20Windows%20%7C%20Linux-informational)
+![Engine](https://img.shields.io/badge/engine-C%2B%2B17%20%2F%20SDL2-00599C)
+![Version](https://img.shields.io/badge/version-v0.1.1-blue)
+![Assets](https://img.shields.io/badge/game%20files-not%20included-green)
+![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
+</div>
 
 > [!CAUTION]
-> **NO game assets, scripts, audio, images, or copyrighted content are included in this repository or its releases.**
-> You must supply your own legally obtained PC copy of *You and Me and Her: A Love Story* (JAST USA or Steam). This project is an unofficial open-source engine & converter (MIT License) intended for personal archival and preservation.
-
-> [!NOTE]
-> *You and Me and Her: A Love Story* contains mature themes (18+). Intended for adult players who own the original game.
-
----
-
-## What's Inside
-
-| Stat | Value |
-| --- | --- |
-| **Source Engine** | Nitroplus `NPK3` (AES-256-CBC + Zstandard) &amp; Squirrel 3.x `RIQS` bytecode |
-| **Scenes Compiled** | **672** (`.nut` + `lang/en/*.nut` → `LRVN v1`) |
-| **Dialogue Lines** | **16,639** English lines |
-| **Voices Matched** | **7,095** `.ogg` lines (packed into `voice.pak`) |
-| **Backgrounds / CGs** | **448** BGs + **513** CGs (resized to `480×272`) |
-| **Standing Sprites** | **333** base sets |
-| **BGM / SE** | **46** BGM tracks (`356` cues mapped via `bgmXX → ttbXX`) + **333** SEs |
-| **Choices / Jumps** | **88** choice prompts · **508** scene jumps |
-| **Defaults** | `x2` UI font · `VeraSerif` · `PC Original` text box · crisp vector button icons |
-| **PSP Safety** | `scePowerRegisterCallback` + `PakArchive::reopen()` sleep/resume crash protection |
+> **18+ / NSFW & Mature Content Warning**
+>
+> *You and Me and Her: A Love Story* is an adult visual novel (**18+ / NSFW**) containing sexually explicit scenes, **psychological horror, violence, and disturbing meta-narrative themes**.
+>
+> This repository contains **ZERO copyrighted, NSFW, or explicit game content** — only original MIT-licensed engine code, conversion tools, open-source fonts, documentation, and original branding. You must supply your own legally obtained PC copy (JAST USA or Steam) to build and run it.
 
 ---
 
-## XMB Preview
+## Features & Specs
 
-<p align="center">
-  <img src="assets/PIC1.PNG" width="480" alt="You Me and Luminous XMB PIC1" />
-</p>
+- **672 story scenes** compiled from `script.npk` (`.nut` + `lang/en/*.nut` Squirrel 3.x `RIQS` table) → `scripts/*.lrvn` (`16,639` English lines)
+- **448 backgrounds & 513 CGs** (`480×272`) + **333 sprite base sets** from `cg.npk`
+- **46 BGM (`356` cues via `bgmXX → ttbXX`) & 333 SFX** from `sound.npk` + **7,095 voice lines** matched from `voice.npk` (7,765 `.ogg` total) into `voice.pak` (`LRPK v1`)
+- **88 choice prompts & 508 scene jumps** parsed directly from bytecode
+- **Theme:** *Miyuki Rose / Aoi Sky* · **Totono Soundtrack Player** · **PC Original** twilight-rose text box
+- **Defaults:** `x2` menu scale, *Vera Serif* typography, clean HUD (status pill & quick bar off), crisp vector button icons
+- **36 save slots**, exact choice/flag save/load, backlog w/ voice replay, auto/skip/rollback, real-scene flowchart (`a0001` → `e2201`) & Digital Museum
+- **PSP sleep/resume protection:** `scePowerRegisterCallback` + `PakArchive::reopen()`
+- **Converter:** 100% pure Python (`cryptography` + `zstd`, zero Mono, zero `ffmpeg`)
+- **Right-aligned XMB art:** `PIC1.PNG` (`480×272`) keeps the left side clear so the PSP XMB game icon never covers the title or logo.
 
----
+## Quick Setup
 
-## Quick Setup (Zero Mono · Zero ffmpeg)
+Download the latest release from **[GitHub Releases](https://github.com/nikita-crt/YouMeAndLuminous/releases/latest)**:
 
-1. Download **`YouMeAndLuminousSetup`** from the [Releases](https://github.com/nikita-crt/YouMeAndLuminous/releases) page (or run from source).
-2. Point it to your PC folder containing `script.npk`, `cg.npk`, `sound.npk`, and `voice.npk`.
-3. Select your PSP drive (auto-routes to `PSP/GAME/YouMeAndLuminous/`) or any local folder.
-4. Click **Convert &amp; Install**.
+- **Windows:** extract `YouMeAndLuminous-Windows-and-PSP.zip` and run **`YouMeAndLuminousSetup.exe`** (includes PC player + `EBOOT.PBP`).
+- **Linux:** download **`YouMeAndLuminousSetup-x86_64.AppImage`**, run `chmod +x YouMeAndLuminousSetup-x86_64.AppImage`, and launch it (bundles **`EBOOT.PBP`** inside!).
+- **Update existing PSP install in one click:** use **[Luminous Hub](https://github.com/nikita-crt/LuminousHub/releases/latest)**.
 
-### CLI Usage
+### CLI Conversion
 
 ```bash
-pip install pillow cryptography
-python3 tools/build_totono_data.py \
-  --game-dir "/path/to/You and Me and Her" \
-  --work "/path/to/work_dir"
+pip install pillow cryptography zstandard
+python3 tools/build_totono_data.py --game-dir "/path/to/You and Me and Her" --work "/path/to/work_dir"
 ```
 
 ---
 
-## Controls (PSP / PPSSPP)
+## Luminous Series
 
-- **Cross (`X`) / Right**: Advance dialogue
-- **Left / L**: Rewind / previous scene
-- **R**: Skip forward / next scene
-- **Square**: Backlog
-- **Triangle**: Quick menu / save &amp; load
-- **Start / Select**: System menu &amp; display settings
+| Project | Target | Themes | Latest |
+| --- | --- | --- | --- |
+| **[Luminous Rabbit](https://github.com/nikita-crt/LuminousRabbit)** | *Yosuga no Sora* (KiriKiri 2) | Sora Summer / Twilight Haruka | `v1.9.16` |
+| **[Luminous Rabbits](https://github.com/nikita-crt/LuminousRabbits)** | *Haruka na Sora* (Entis GLS) | Sora Summer / Twilight Haruka | `v0.1.10` |
+| **[Luminous Song](https://github.com/nikita-crt/LuminousSong)** | *Saya no Uta* (Nitroplus NPA) | Crimson Song / Saya Mist | `v0.1.9` |
+| **[Luminous Milk](https://github.com/nikita-crt/LuminousMilk)** | *Milk inside a bag of milk* (Ren'Py) | Milk Void / Milk Static | `v0.1.8` |
+| **[Luminous Prohibited](https://github.com/nikita-crt/LuminousProhibited)** | *euphoria* (YU-RIS v474) | Prohibited Slate / Clinical White | `v0.1.6` |
+| **[Luminous Black](https://github.com/nikita-crt/LuminousBlack)** | *Bible Black* (ActiveSoft A98) | Obsidian Gold / Crimson Ritual | `v0.1.6` |
+| **[Luminous Agape](https://github.com/nikita-crt/LuminousAgape)** | *Maggot Baits* (YU-RIS v481) | Agape Amber | `v0.1.2` |
+| **[Luminous Dead](https://github.com/nikita-crt/LuminousDead)** | *Dead Days* (YU-RIS v500) | Dead Ash | `v0.1.2` |
+| **[You Me and Luminous](https://github.com/nikita-crt/YouMeAndLuminous)** | *You and Me and Her* (Nitroplus NPK3) | Miyuki Rose / Aoi Sky | `v0.1.1` |
+| **[Luminous Muramasa](https://github.com/nikita-crt/LuminousMuramasa)** | *Full Metal Daemon Muramasa* (Nitroplus NPK3) | Forged Crimson / Tachi Gold | `v0.1.1` |
+| **[Luminous Hub](https://github.com/nikita-crt/LuminousHub)** | All-in-one PSP `EBOOT.PBP` Updater | Detects PSP, update status & self-update | `v0.1.6` |
 
 ---
 
-## Part of the Luminous Series
+## License & Credits
 
-Manage &amp; update every Luminous port from one app with **[LuminousHub](https://github.com/nikita-crt/LuminousHub)**.
-
-- License: **MIT**
-- Architecture notes: [ARCHITECTURE.md](ARCHITECTURE.md)
+MIT License (`LICENSE`). *You and Me and Her: A Love Story* is © Nitroplus / JAST USA. MIT-licensed fan engine/preservation project.
