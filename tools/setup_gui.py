@@ -67,7 +67,7 @@ def resource_dir() -> Path:
 
 
 def app_dir() -> Path:
-    env_dir = os.environ.get("LUMINOUS_PROHIBITED_APP_DIR")
+    env_dir = os.environ.get("LUMINOUS_TOTONO_APP_DIR")
     if env_dir:
         return Path(env_dir)
     if getattr(sys, "frozen", False):

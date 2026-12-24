@@ -63,7 +63,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.1.0";
+constexpr const char *kVersion = "0.1.1";
 
 // Lightweight crash log + unclean-exit breadcrumb (works on PSP, Linux & Windows).
 // Keeps crash.log at <data_dir>/crash.log and tracks last state in <data_dir>/last_session.txt.
@@ -478,7 +478,7 @@ static const FlowNode kFlowNodes[] = {
 constexpr int kFlowNodeCount = static_cast<int>(sizeof(kFlowNodes) / sizeof(kFlowNodes[0]));
 
 struct MovieInfo {
-    std::string id;    // folder name (e.g. "haruka")
+    std::string id;    // folder name (e.g. "opening")
     std::string title; // display title
     std::string dir;
     int fps{15};
@@ -491,7 +491,7 @@ std::vector<MovieInfo> scan_movies(const std::string &data_dir) {
         const char *id;
         const char *title;
     } kKnown[] = {
-        {"haruka", "Opening Movie"},
+        {"opening", "Opening Movie"},
     };
     std::vector<MovieInfo> out;
     for (const auto &k : kKnown) {
@@ -1533,10 +1533,10 @@ int main(int argc, char **argv) {
                     flow_sel = 0;
                     switch_screen(Screen::Flowchart);
                 } else if (logical_sel == 3) {
-                    // Launch Opening Movie ("haruka" preferred, else first converted movie).
+                    // Launch Opening Movie ("opening" preferred, else first converted movie).
                     int op_idx = 0;
                     for (int m = 0; m < static_cast<int>(movies.size()); ++m) {
-                        if (movies[static_cast<std::size_t>(m)].id == "haruka") {
+                        if (movies[static_cast<std::size_t>(m)].id == "opening") {
                             op_idx = m;
                             break;
                         }

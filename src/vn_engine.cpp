@@ -173,7 +173,7 @@ Rgba character_dialogue_color(const std::string &speaker, bool dark_bg, Rgba fal
     if (speaker.empty())
         return fallback;
     const std::string s = lower_str(speaker);
-    if (s.find("nemu") != std::string::npos)
+    if (s.find("miyuki") != std::string::npos || s.find("muramasa") != std::string::npos)
         return dark_bg ? Rgba{192, 228, 255, 255} : Rgba{34, 96, 158, 255};
     if (s.find("kanae") != std::string::npos)
         return dark_bg ? Rgba{255, 208, 228, 255} : Rgba{152, 52, 92, 255};
@@ -354,7 +354,7 @@ void postmix_spectrum_cb(void *, Uint8 *stream, int len) {
     audio_spectrum_feed_pcm(pcm, frames, g_mix_channels, g_mix_freq);
 }
 
-// Yosuga no Sora sprite IDs are "c<char><outfit>_<expr><size>" (e.g. ca01_01m, ca02_01l).
+// Luminous Series sprite IDs are "c<char><outfit>_<expr><size>" (e.g. ca01_01m, ca02_01l).
 // Matching on the 2-char character code prevents old outfits/poses from sticking underneath.
 std::string char_slot_key(const std::string &name) {
     if (name.size() >= 2 && name[0] == 'c' && std::isalpha(static_cast<unsigned char>(name[1]))) {
@@ -363,7 +363,7 @@ std::string char_slot_key(const std::string &name) {
     return name.substr(0, std::min<std::size_t>(4, name.size()));
 }
 
-// Map Yosuga no Sora Japanese script names (used in CLEAR_CHAR / MOVE) to 2-char sprite prefixes.
+// Map Luminous Series Japanese script names (used in CLEAR_CHAR / MOVE) to 2-char sprite prefixes.
 std::string resolve_char_slot_key(const std::string &id) {
     static const struct {
         const char *jp;

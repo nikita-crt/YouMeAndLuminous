@@ -284,23 +284,50 @@ def clean_text(raw: str) -> tuple[str, str, str]:
             vk = vk.rsplit(".", 1)[0]
         voice_key = vk
     text = raw.replace("<p>", "\n").replace("<P>", "\n")
+    text = re.sub(r"//[^\n]*", "", text)
     text = _TAG_RE.sub("", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     text = re.sub(r"\n{3,}", "\n\n", text)
     return speaker, voice_key, text
 
 
-def extract_lang_map(lang_fn: SQFunction) -> dict[str, str]:
-    """Extract {jp_key -> en_text} from a media/script/lang/en/*.nut function."""
-    mapping: dict[str, str] = {}
-    calls = extract_calls(lang_fn)
-    for cname, args in calls:
-        if cname in ("TransText", "TransAddText", "TransChoice", "TransLog") and len(args) >= 2:
-            if isinstance(args[0], str) and isinstance(args[1], str):
-                mapping[args[0]] = args[1]
-        elif cname == "TransVoice" and len(args) >= 2:
-            if isinstance(args[0], str) and isinstance(args[1], str):
-                mapping["__voice__:" + args[0]] = args[1]
+def extract_lang_map(lang_fn: SQFunction) -> dict[Any, str]:
+    """Extract {id -> en_text} from a media/script/lang/en/*.nut Squirrel table script.
+
+    Nitroplus compiles translation files as `TransText[10] = "..."` (OP_NEWSLOT / OP_SET)
+    rather than function calls. We interpret those table assignments directly.
+    """
+    mapping: dict[Any, str] = {}
+    regs: dict[int, Any] = {}
+    lits = lang_fn.literals
+
+    def lit(idx: int) -> Any:
+        return lits[idx] if 0 <= idx < len(lits) else None
+
+    for arg1, op, arg0, arg2, arg3 in lang_fn.insts:
+        if op == OP_LOAD:
+            regs[arg0] = lit(arg1)
+        elif op == OP_LOADINT:
+            regs[arg0] = arg1
+        elif op == OP_DLOAD:
+            regs[arg0] = lit(arg1)
+            regs[arg2] = lit(arg3)
+        elif op == OP_MOVE:
+            regs[arg0] = regs.get(arg1)
+        elif op == OP_GETK:
+            regs[arg0] = lit(arg1)
+        elif op in (OP_NEWSLOT, OP_SET):
+            # In Squirrel bytecode: target_table=regs[arg1], key=regs[arg2], value=regs[arg3]
+            tbl = regs.get(arg1)
+            key = regs.get(arg2)
+            val = regs.get(arg3)
+            if isinstance(val, str) and key is not None:
+                if tbl == "TransChoice":
+                    mapping[("choice", key)] = val
+                elif tbl == "TransVoice":
+                    mapping[("voice", key)] = val
+                else:
+                    mapping[key] = val
     return mapping
 
 
@@ -504,11 +531,14 @@ def compile_scene(
                         current_speaker = _SPEAKER_MAP.get(jp, jp)
                         break
             elif cname in ("Print", "TypeBegin", "AddText"):
+                line_id = args[0] if args and isinstance(args[0], int) else None
                 for a in args:
                     if not isinstance(a, str) or len(a.strip()) < 1:
                         continue
                     jp_sp, jp_voice, _ = clean_text(a)
-                    translated = lang_map.get(a, a)
+                    translated = lang_map.get(line_id) if line_id is not None else None
+                    if not translated:
+                        translated = lang_map.get(a, a)
                     if translated.strip() in ("", "Center", "Middle"):
                         continue
                     sp, en_voice, txt = clean_text(translated)
@@ -528,12 +558,17 @@ def compile_scene(
                     stats["lines"] += 1
                     break
             elif cname in ("SetChoice", "SetChoice2", "AddChoice"):
-                choices = [
-                    _clean_line(clean_text(lang_map.get(a, a))[2])
-                    for a in args
-                    if isinstance(a, str) and a.strip()
-                ]
-                choices = [c for c in choices if c]
+                choice_id = args[0] if args and isinstance(args[0], int) else None
+                choices = []
+                for idx_a, a in enumerate(args):
+                    if isinstance(a, str) and a.strip():
+                        c_en = None
+                        if choice_id is not None:
+                            c_en = lang_map.get(("choice", choice_id))
+                        c_raw = c_en if (c_en and idx_a == 1) else lang_map.get(a, a)
+                        cleaned = _clean_line(clean_text(c_raw)[2])
+                        if cleaned:
+                            choices.append(cleaned)
                 if choices:
                     prompt = " / ".join(choices)
                     ops.append((OP_TEXT, [st.intern("Choice"), st.intern(prompt), 0xFFFFFFFF]))
@@ -542,7 +577,7 @@ def compile_scene(
 
     if stats["lines"] == 0 and lang_map:
         for k, v in lang_map.items():
-            if k.startswith("__voice__:"):
+            if isinstance(k, tuple) or (isinstance(k, str) and k.startswith("__voice__:")):
                 continue
             sp, vk, txt = clean_text(v)
             txt = _clean_line(txt)

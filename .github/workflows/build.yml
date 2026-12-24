@@ -79,15 +79,16 @@ jobs:
       - name: Bundle GUI installer with PyInstaller
         shell: pwsh
         run: |
-          python -m pip install --upgrade pip pillow pyinstaller certifi
+          python -m pip install --upgrade pip pillow pyinstaller certifi cryptography zstandard
           python -c "from PIL import Image; Image.open('assets/logo_120.png').convert('RGBA').save('assets/logo.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128)])"
           pyinstaller --noconfirm --onefile --windowed `
             --name YouMeAndLuminousSetup `
             --icon assets/logo.ico `
             --collect-data certifi `
-            --add-data "tools/ypf_extract.py;." `
-            --add-data "tools/ystb_compile.py;." `
-            --add-data "tools/build_dead_data.py;." `
+            --collect-all cryptography `
+            --add-data "tools/npk3_extract.py;." `
+            --add-data "tools/sq_compile.py;." `
+            --add-data "tools/build_totono_data.py;." `
             --add-data "tools/pack_pak.py;." `
             --add-data "assets/logo_120.png;." `
             tools/setup_gui.py
@@ -118,7 +119,7 @@ jobs:
             build-essential pkg-config curl file libglib2.0-0 libpng-dev zlib1g-dev \
             python3 python3-pip python3-tk \
             libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev libsdl2-mixer-dev libvorbis-dev
-          python3 -m pip install --upgrade pip pillow pyinstaller certifi
+          python3 -m pip install --upgrade pip pillow pyinstaller certifi cryptography zstandard
 
       - name: Build YouMeAndLuminousSetup-x86_64.AppImage
         run: |
@@ -159,13 +160,13 @@ jobs:
 
       - name: Zip Windows + PSP bundle (engine only, zero game assets)
         run: |
-          cd bundle && zip -r ../LuminousDead-Windows-and-PSP.zip .
-          ls -lh ../LuminousDead-Windows-and-PSP.zip
+          cd bundle && zip -r ../YouMeAndLuminous-Windows-and-PSP.zip .
+          ls -lh ../YouMeAndLuminous-Windows-and-PSP.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: LuminousDead-Windows-and-PSP
-          path: LuminousDead-Windows-and-PSP.zip
+          name: YouMeAndLuminous-Windows-and-PSP
+          path: YouMeAndLuminous-Windows-and-PSP.zip
 
       - uses: actions/checkout@v4
         if: startsWith(github.ref, 'refs/tags/v')
@@ -202,5 +203,5 @@ jobs:
           generate_release_notes: false
           files: |
             bundle/EBOOT.PBP
-            LuminousDead-Windows-and-PSP.zip
-            appimage/LuminousDeadSetup-x86_64.AppImage
+            YouMeAndLuminous-Windows-and-PSP.zip
+            appimage/YouMeAndLuminousSetup-x86_64.AppImage
