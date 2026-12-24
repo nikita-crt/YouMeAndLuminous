@@ -2068,19 +2068,19 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
         const int by = kScreenH - bh - (prefs.show_quick_bar ? 15 : 4);
         const std::uint8_t bg_a =
             static_cast<std::uint8_t>(std::max(100, std::min(238, prefs.opacity_pct * 212 / 100)));
-        ui_fill(r, bx, by, bw, bh, {8, 16, 14, bg_a});
-        ui_stroke_round_rect(r, bx, by, bw, bh, 2, {86, 184, 154, 220});
-        ui_fill(r, bx, by, bw, 2, {118, 214, 184, 225});
+        ui_fill(r, bx, by, bw, bh, {18, 10, 20, bg_a});
+        ui_stroke_round_rect(r, bx, by, bw, bh, 2, {255, 92, 138, 220});
+        ui_fill(r, bx, by, bw, 2, {92, 200, 255, 225});
 
-        const Rgba pc_fill{236, 250, 246, 255};
-        const Rgba pc_out{4, 12, 10, 255};
+        const Rgba pc_fill{254, 242, 248, 255};
+        const Rgba pc_out{12, 5, 14, 255};
         if (!speaker.empty()) {
             const int sp_sz = std::max(11, font_sz);
             const int sw = std::max(74, st.measure_width(speaker, sp_sz, FontKind::Title) + 20);
             ui_fill(r, bx, by - 19, sw, 18,
-                    {12, 26, 22, static_cast<std::uint8_t>(std::min(242, bg_a + 14))});
-            ui_stroke_round_rect(r, bx, by - 19, sw, 18, 0, {86, 184, 154, 220});
-            ui_fill(r, bx, by - 19, 3, 18, {96, 206, 170, 250});
+                    {28, 13, 28, static_cast<std::uint8_t>(std::min(242, bg_a + 14))});
+            ui_stroke_round_rect(r, bx, by - 19, sw, 18, 0, {255, 92, 138, 220});
+            ui_fill(r, bx, by - 19, 3, 18, {92, 200, 255, 250});
             st.draw_outlined(bx + 11, by - 16, speaker, pc_fill, pc_out, sp_sz, FontKind::Title);
         }
 

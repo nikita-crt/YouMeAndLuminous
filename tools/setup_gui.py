@@ -29,7 +29,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
-APP_VERSION = "0.1.3"
+APP_VERSION = "0.2.2"
 GITHUB_REPO = "nikita-crt/YouMeAndLuminous"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
@@ -294,15 +294,15 @@ def launch_gui() -> int:
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
-    # Dead Ash (You and Me and Her) palette
-    BG = "#080B12"
-    PANEL = "#101724"
-    HEADER = "#1C2E48"
-    HEADER_BTN = "#274166"
-    TEXT = "#EEF6FF"
-    MUTED = "#A6C2DF"
-    MINT = "#8FD8C2"
-    ACCENT = "#3878B8"
+    # Miyuki Rose palette
+    BG = "#0F0913"
+    PANEL = "#1A1020"
+    HEADER = "#3D1732"
+    HEADER_BTN = "#59214A"
+    TEXT = "#FFF0F6"
+    MUTED = "#C8BFD8"
+    MINT = "#5CC8FF"
+    ACCENT = "#FF5C8A"
 
     root = tk.Tk()
     root.title(f"You Me and Luminous Setup v{APP_VERSION} — You and Me and Her PSP & PC")

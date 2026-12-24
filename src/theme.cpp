@@ -23,26 +23,26 @@ UiColor lerp_c(UiColor a, UiColor b, float t) {
 }
 
 const UiTheme kTwilightLaceTheme{
-    ThemeId::NightRabbit, "Dead Ash",   "Obsidian steel & ice cyan", false,
-    {8, 11, 18, 255},                                               // deep clinical obsidian
-    {22, 34, 52, 255},                                              // cold steel-slate horizon
-    {238, 246, 255, 255},                                           // crisp fluorescent ice title
-    {4, 6, 12, 205},      {238, 246, 255, 255},                     // crisp ice-ivory text
-    {176, 206, 236, 255},                                           // muted steel blue
-    {112, 196, 255, 255},                                           // electric ice-cyan accent
-    {152, 168, 224, 255},                                           // cold periwinkle
-    {242, 194, 148, 255},                                           // subtle warning amber
-    {148, 226, 204, 255},                                           // sterile pale mint
-    {248, 122, 134, 255},                                           // alert coral
-    {24, 42, 68, 236},    {12, 18, 30, 242},                        // dark obsidian glass
-    {112, 196, 255, 112},                                           // ice-cyan hairline border
-    {4, 6, 12, 132},      {14, 22, 36, 238},    {34, 66, 102, 248}, // selected steel-cyan button
-    {132, 204, 255, 210}, {74, 136, 192, 178},  {26, 48, 76, 226},           {104, 176, 236, 128},
-    {168, 216, 255, 188}, {8, 12, 22, 238},     {10, 16, 28, 224},           {228, 242, 255, 255},
-    {156, 208, 252, 255}, {14, 22, 36, 234}, // logo card backing
-    {116, 194, 255, 205},                    // logo card ice-cyan border
-    {148, 208, 255, 230},                    // icy ribbon bow
-    {240, 248, 255, 255},                    // pearl center
+    ThemeId::NightRabbit, "Miyuki Rose",       "Twilight rose & Aoi sky", false,
+    {15, 9, 19, 255},                                                // deep twilight plum
+    {42, 18, 40, 255},                                               // Miyuki rose dusk horizon
+    {255, 240, 246, 255},                                            // luminous blossom ivory title
+    {10, 6, 14, 210},     {254, 242, 248, 255},                      // crisp rose-ivory text
+    {198, 212, 236, 255},                                            // soft Aoi sky muted
+    {255, 92, 138, 255},                                             // Miyuki rose-magenta (#FF5C8A)
+    {92, 200, 255, 255},                                             // Aoi sky-blue (#5CC8FF)
+    {248, 198, 152, 255},                                            // warm sunset peach
+    {146, 224, 208, 255},                                            // clear mint visited dot
+    {255, 98, 118, 255},                                             // vivid crimson alert
+    {52, 20, 42, 238},    {20, 11, 24, 244},                         // dark twilight-rose glass
+    {255, 92, 138, 128},                                             // rose hairline border
+    {10, 6, 14, 136},     {24, 13, 28, 240},    {78, 26, 52, 248},   // selected Miyuki rose button
+    {255, 118, 158, 218}, {92, 200, 255, 178},  {48, 20, 40, 228},   {255, 92, 138, 130},
+    {152, 216, 255, 192}, {14, 8, 18, 240},     {18, 10, 22, 226},   {254, 234, 242, 255},
+    {158, 216, 252, 255}, {22, 12, 26, 236},                         // logo card backing
+    {255, 92, 138, 212},                                             // logo card rose border
+    {92, 200, 255, 226},                                             // Aoi sky ribbon
+    {255, 244, 248, 255},                                            // pearl center
 };
 
 const UiTheme kSoraSummerTheme{
@@ -98,20 +98,20 @@ void draw_twilight_lace_sky(SDL_Renderer *r, const UiTheme &theme, const std::ve
         const float t = static_cast<float>(y) / static_cast<float>(kScreenH);
         ui_fill(r, 0, y, kScreenW, 2, lerp_c(theme.bg_top, theme.bg_bottom, t));
     }
-    // Soft crimson atmospheric halo
-    ui_fill_circle(r, 404, 52, 64, {36, 98, 152, 28});
-    ui_fill_circle(r, 404, 52, 38, {82, 168, 232, 34});
-    ui_fill_circle(r, 404, 52, 16, {196, 234, 255, 80});
+    // Soft Miyuki Rose atmospheric halo
+    ui_fill_circle(r, 404, 52, 64, {124, 34, 78, 30});
+    ui_fill_circle(r, 404, 52, 38, {92, 200, 255, 26});
+    ui_fill_circle(r, 404, 52, 16, {255, 208, 228, 84});
 
     if (!animate)
         return;
     for (const StarPoint &s : stars) {
         const float pulse = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(time * s.speed + s.phase));
         const std::uint8_t a = static_cast<std::uint8_t>(pulse * 185.f);
-        ui_fill_circle(r, static_cast<int>(s.x), static_cast<int>(s.y), s.size, {178, 224, 255, a});
+        ui_fill_circle(r, static_cast<int>(s.x), static_cast<int>(s.y), s.size, {255, 182, 212, a});
         if (s.size >= 2 && pulse > 0.72f) {
             ui_draw_diamond(r, static_cast<int>(s.x), static_cast<int>(s.y), 3,
-                            {216, 240, 255, static_cast<std::uint8_t>(a / 2)});
+                            {186, 228, 255, static_cast<std::uint8_t>(a / 2)});
         }
     }
 }
@@ -133,7 +133,7 @@ const char *box_color_name(BoxColorId id) {
     case BoxColorId::IvoryLace:
         return "Ivory Lace";
     case BoxColorId::Midnight:
-        return "Dead Ash";
+        return "Miyuki Rose";
     case BoxColorId::SakuraRose:
         return "Sakura Rose";
     case BoxColorId::Hydrangea:

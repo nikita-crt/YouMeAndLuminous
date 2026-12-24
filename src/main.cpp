@@ -63,7 +63,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.2.1";
+constexpr const char *kVersion = "0.2.2";
 
 // Lightweight crash log + unclean-exit breadcrumb (works on PSP, Linux & Windows).
 // Keeps crash.log at <data_dir>/crash.log and tracks last state in <data_dir>/last_session.txt.
@@ -1209,7 +1209,7 @@ int main(int argc, char **argv) {
     const std::string data_dir = find_data_dir();
     const std::string collection_dir = find_collection_dir(data_dir);
 
-    lr::ThemeId theme_id = lr::ThemeId::NightRabbit; // default to Dead Ash aesthetic
+    lr::ThemeId theme_id = lr::ThemeId::NightRabbit; // default to Miyuki Rose aesthetic
     bool animate_bg = true;
     bool clock_333 = true;
     lr::TextBoxPrefs box_prefs{};
