@@ -65,6 +65,7 @@ jobs:
           mkdir -p dist_win/pc_bin
           g++ -std=c++17 -O2 -Wall -Wextra -mwindows \
             src/main.cpp src/museum.cpp src/music_player.cpp \
+            src/meta_state.cpp `
             src/pak_archive.cpp src/soft_ui.cpp src/theme.cpp src/vn_engine.cpp \
             $(pkg-config --cflags --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer vorbisfile vorbis ogg) -lz \
             -o dist_win/pc_bin/YouMeAndLuminous.exe

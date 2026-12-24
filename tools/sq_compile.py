@@ -88,6 +88,18 @@ OP_SE = 9
 OP_BLACKOUT = 11
 OP_CHANGE = 12
 OP_FLASH = 22
+OP_META_SET = 30
+OP_META_CLEAR = 31
+
+# Persistent meta/4th-wall flags detected directly from Totono's compiled bytecode.
+_META_FLAG_LITERALS = (
+    "saveload_lock",
+    "lock_title",
+    "about_save",
+    "miyuki_true",
+    "aoi_true",
+    "complete",
+)
 
 
 class StrTab:
@@ -589,6 +601,16 @@ def compile_scene(
                 ops.append((OP_TEXT, [st.intern(_clean_line(sp)), st.intern(txt), voice_sid]))
                 ops.append((OP_HITRET, []))
                 stats["lines"] += 1
+
+    # Emit persistent meta/4th-wall flags referenced by this scene (executed by lr::MetaState).
+    all_lits: set[str] = set()
+    for fn in [nut_fn] + list(nut_fn.funcs):
+        for lit in fn.literals:
+            if isinstance(lit, str):
+                all_lits.add(lit)
+    for flag_name in _META_FLAG_LITERALS:
+        if flag_name in all_lits:
+            ops.append((OP_META_SET, [st.intern(flag_name)]))
 
     if next_scene:
         ops.append((OP_CHANGE, [st.intern(next_scene)]))

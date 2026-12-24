@@ -63,7 +63,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.1.1";
+constexpr const char *kVersion = "0.2.0";
 
 // Lightweight crash log + unclean-exit breadcrumb (works on PSP, Linux & Windows).
 // Keeps crash.log at <data_dir>/crash.log and tracks last state in <data_dir>/last_session.txt.
@@ -1739,17 +1739,32 @@ int main(int argc, char **argv) {
                 slot_page = (slot_page + 1) % kPageCount;
             const int active_slot = slot_page * kPerPage + slot_sel + 1;
             if (pressed & kBtnSquare) {
-                if (vn.delete_slot(active_slot)) {
+                if (vn.meta_state().saveload_lock) {
+                    const auto rx = vn.meta_state().next_save_reaction();
+                    vn.play_meta_voice(rx.first);
+                    save_toast = rx.second;
+                    save_toast_until = elapsed + 4.5f;
+                } else if (vn.delete_slot(active_slot)) {
                     save_toast = "Deleted Slot " + std::to_string(active_slot);
                     save_toast_until = elapsed + 2.0f;
                 }
             }
             if (pressed & act_ok) {
                 if (save_mode) {
-                    if (vn.save_slot(active_slot)) {
+                    if (vn.meta_state().saveload_lock) {
+                        const auto rx = vn.meta_state().next_save_reaction();
+                        vn.play_meta_voice(rx.first);
+                        save_toast = rx.second;
+                        save_toast_until = elapsed + 4.5f;
+                    } else if (vn.save_slot(active_slot)) {
                         save_toast = "Saved to Slot " + std::to_string(active_slot) + "!";
                         save_toast_until = elapsed + 2.0f;
                     }
+                } else if (vn.meta_state().saveload_lock) {
+                    const auto rx = vn.meta_state().next_load_reaction();
+                    vn.play_meta_voice(rx.first);
+                    save_toast = rx.second;
+                    save_toast_until = elapsed + 4.5f;
                 } else {
                     vn.stop_audio();
                     vn.restore_vram();
@@ -2389,9 +2404,14 @@ int main(int argc, char **argv) {
         lr::draw_theme_background(renderer, t, stars, elapsed, animate_bg);
 
         if (screen == Screen::Main) {
-            draw_title(24, 10, "You Me and Luminous");
+            const bool meta_locked = vn.meta_state().lock_title || vn.meta_state().saveload_lock;
+            draw_title(24, 10, meta_locked ? "You Me and Miyuki" : "You Me and Luminous");
             char sub_buf[64];
-            std::snprintf(sub_buf, sizeof sub_buf, "You and Me and Her  ·  PSP Engine v%s", kVersion);
+            if (meta_locked) {
+                std::snprintf(sub_buf, sizeof sub_buf, "Just Miyuki  ·  Forever  ·  v%s", kVersion);
+            } else {
+                std::snprintf(sub_buf, sizeof sub_buf, "You and Me and Her  ·  PSP Engine v%s", kVersion);
+            }
             draw_subtitle(26, 33, sub_buf, t.light_ui ? Color{242, 248, 255, 255} : t.muted);
 
             // Delicate rounded 18+ content warning pill

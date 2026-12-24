@@ -10,6 +10,7 @@
 //   - Interactive Backlog (jump back to snapshot / replay voice)
 //   - Persistent read-line %, seen CGs, visited scenarios, and total playtime
 
+#include "meta_state.hpp"
 #include "pak_archive.hpp"
 #include "theme.hpp"
 
@@ -244,6 +245,16 @@ class VnEngine {
     bool delete_slot(int slot) const;
     [[nodiscard]] bool has_any_slot() const;
 
+    MetaState &meta_state() {
+        return meta_;
+    }
+    const MetaState &meta_state() const {
+        return meta_;
+    }
+    void play_meta_voice(const std::string &name) {
+        play_voice(name);
+    }
+
   private:
     const std::string &str(std::uint32_t id) const;
     std::string resolve_scenario_name(const std::string &name) const;
@@ -288,6 +299,7 @@ class VnEngine {
 
     SDL_Renderer *renderer_{};
     std::string data_dir_;
+    MetaState meta_;
     std::vector<std::string> scenarios_;
     std::string current_scenario_;
     std::vector<Instruction> ops_;

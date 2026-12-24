@@ -53,6 +53,8 @@ enum Opcode : std::uint8_t {
     OP_ENV_SE = 23,
     OP_STOP_ENV_SE = 24,
     OP_MOVE = 25,
+    OP_META_SET = 30,
+    OP_META_CLEAR = 31,
     OP_LEAVE = 26,
     OP_CAMERA = 27,
     OP_TONE = 28,
@@ -616,6 +618,7 @@ VnEngine::VnEngine(SDL_Renderer *renderer, const std::string &data_dir)
     }
     load_global_data();
     load_read_hashes();
+    meta_.load(data_dir_);
     apply_volumes();
 }
 
@@ -1552,6 +1555,16 @@ void VnEngine::run_until_pause() {
         case OP_HIDE:
             speaker_.clear();
             line_.clear();
+            break;
+        case OP_META_SET:
+            if (!ins.args.empty()) {
+                meta_.set_flag(str(ins.args[0]));
+            }
+            break;
+        case OP_META_CLEAR:
+            if (!ins.args.empty()) {
+                meta_.clear_flag(str(ins.args[0]));
+            }
             break;
         default:
             break;

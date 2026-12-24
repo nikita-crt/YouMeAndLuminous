@@ -205,6 +205,25 @@ def build_scripts(
                 totals[k] += st[k]
 
     (out_scripts / "order.txt").write_text("\n".join(order) + "\n", encoding="utf-8")
+
+    # Export reactive meta/menu dialogue lines (z92/0000010a01..0000200a02) directly from the user's
+    # lang/en/_system.nut into data/meta_lines.txt so ZERO copyrighted text is bundled in the repo.
+    meta_lines_path = out_scripts.parent / "meta_lines.txt"
+    with npk3_extract.NpkArchive(script_npk, key) as arc:
+        if arc.has("media/script/lang/en/_system.nut"):
+            sys_fn = sq_compile.parse_nut(arc.read("media/script/lang/en/_system.nut"))
+            rows: List[str] = []
+            lits = sys_fn.literals
+            for i, val in enumerate(lits):
+                if isinstance(val, str) and val.startswith("z92/") and i + 1 < len(lits):
+                    nxt_val = lits[i + 1]
+                    if isinstance(nxt_val, str) and not nxt_val.startswith("z92/"):
+                        clean = nxt_val.replace("\r\n", " ").replace("\r", " ").replace("\n", " ").strip()
+                        key_flat = val.replace("/", "_").lower()
+                        rows.append(f"{key_flat}\t{clean}")
+            if rows:
+                meta_lines_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+                print(f"    Exported {len(rows)} meta reaction lines -> {meta_lines_path.name}")
     return totals
 
 

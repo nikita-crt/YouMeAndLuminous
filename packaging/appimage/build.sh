@@ -25,6 +25,7 @@ read -r -a SDL_LIBS <<< "$(pkg-config --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer
 "$CXX" -std=c++17 -O2 -Wall -Wextra -I"$ROOT/src" \
   "$ROOT/src/main.cpp" \
   "$ROOT/src/museum.cpp" \
+  "$ROOT/src/meta_state.cpp" \
   "$ROOT/src/music_player.cpp" \
   "$ROOT/src/pak_archive.cpp" \
   "$ROOT/src/soft_ui.cpp" \

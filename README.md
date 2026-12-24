@@ -8,7 +8,7 @@ Bring your legal PC copy of **You and Me and Her: A Love Story (Totono)** (Nitro
 
 ![Platform](https://img.shields.io/badge/platform-PSP%20%7C%20PPSSPP%20%7C%20Windows%20%7C%20Linux-informational)
 ![Engine](https://img.shields.io/badge/engine-C%2B%2B17%20%2F%20SDL2-00599C)
-![Version](https://img.shields.io/badge/version-v0.1.1-blue)
+![Version](https://img.shields.io/badge/version-v0.2.0-blue)
 ![Assets](https://img.shields.io/badge/game%20files-not%20included-green)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
@@ -29,6 +29,7 @@ Bring your legal PC copy of **You and Me and Her: A Love Story (Totono)** (Nitro
 - **448 backgrounds & 513 CGs** (`480×272`) + **333 sprite base sets** from `cg.npk`
 - **46 BGM (`356` cues via `bgmXX → ttbXX`) & 333 SFX** from `sound.npk` + **7,095 voice lines** matched from `voice.npk` (7,765 `.ogg` total) into `voice.pak` (`LRPK v1`)
 - **88 choice prompts & 508 scene jumps** parsed directly from bytecode
+- **Full persistent 4th-wall meta system (`lr::MetaState`):** compiles real `OP_META_SET`/`OP_META_CLEAR` opcodes (`saveload_lock`, `lock_title`, `about_save`, `miyuki_true`, `aoi_true`, `complete`) persisted in `data/meta_state.cfg` across reboots — locks Save/Load/Delete, plays real `z92/*` voiced reactions from `data/meta_lines.txt`, and dynamically swaps the title screen to **"You Me and Miyuki"**.
 - **Theme:** *Miyuki Rose / Aoi Sky* · **Totono Soundtrack Player** · **PC Original** twilight-rose text box
 - **Defaults:** `x2` menu scale, *Vera Serif* typography, clean HUD (status pill & quick bar off), crisp vector button icons
 - **36 save slots**, exact choice/flag save/load, backlog w/ voice replay, auto/skip/rollback, real-scene flowchart (`a0001` → `e2201`) & Digital Museum

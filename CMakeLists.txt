@@ -9,6 +9,7 @@ find_package(SDL2 REQUIRED)
 add_executable(${PROJECT_NAME}
     src/main.cpp
     src/museum.cpp
+    src/meta_state.cpp
     src/music_player.cpp
     src/pak_archive.cpp
     src/soft_ui.cpp
