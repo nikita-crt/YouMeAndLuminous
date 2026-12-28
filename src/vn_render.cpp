@@ -146,10 +146,11 @@ void VnEngine::render_choices(float elapsed) const {
         cur_y += ly.bh + gap;
     }
 
+    const char *hint_txt = "Up / Down: Choose   Confirm: Pick";
+    const int hint_w = std::min(kScreenW - 24, std::max(192, st.measure_width(hint_txt, 10, FontKind::Body) + 28));
     const int hint_y = std::min(kScreenH - 24, start_y + total_h + 10);
-    ui_fill_round_rect(renderer_, kScreenW / 2 - 96, hint_y, 192, 19, 9, {10, 16, 28, 204});
-    st.draw_center(kScreenW / 2, hint_y + 3, "Up / Down: Choose    Confirm: Pick", {248, 250, 255, 255}, 10,
-                   FontKind::Body);
+    ui_fill_round_rect(renderer_, (kScreenW - hint_w) / 2, hint_y, hint_w, 19, 9, {10, 16, 28, 204});
+    st.draw_center(kScreenW / 2, hint_y + 3, hint_txt, {248, 250, 255, 255}, 10, FontKind::Body);
 }
 
 void VnEngine::render_backlog() const {
@@ -283,28 +284,33 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
         max_lines = 5;
     }
 
+    // Hide protagonist nameplate ("Shinichi") for first-person immersion; backlog keeps the speaker.
+    const std::string sp_low = lower_str(speaker);
+    const std::string shown_speaker =
+        (sp_low == "shinichi" || sp_low == "shinichi susuki") ? std::string() : speaker;
+
     if (prefs.style == BoxStyleId::Original) {
-        // You and Me and Her (Nitroplus) PC style: deep twilight-rose translucent box with rose/sky hairline.
+        // You and Me and Her (Nitroplus) PC style: frosted translucent milky-white box with soft rose/sky accents.
         bw = 468;
         bh = (prefs.size == BoxSizeId::Compact) ? 58 : ((prefs.size == BoxSizeId::Large) ? 90 : 74);
         const int bx = (kScreenW - bw) / 2;
         const int by = kScreenH - bh - (prefs.show_quick_bar ? 15 : 4);
         const std::uint8_t bg_a =
-            static_cast<std::uint8_t>(std::max(100, std::min(238, prefs.opacity_pct * 212 / 100)));
-        ui_fill(r, bx, by, bw, bh, {18, 10, 20, bg_a});
-        ui_stroke_round_rect(r, bx, by, bw, bh, 2, {255, 92, 138, 220});
-        ui_fill(r, bx, by, bw, 2, {92, 200, 255, 225});
+            static_cast<std::uint8_t>(std::max(105, std::min(228, prefs.opacity_pct * 195 / 100)));
+        ui_fill_round_rect(r, bx, by, bw, bh, 6, {252, 248, 252, bg_a});
+        ui_stroke_round_rect(r, bx, by, bw, bh, 6, {240, 128, 168, 215});
+        ui_fill(r, bx + 4, by, bw - 8, 2, {108, 198, 248, 220});
 
-        const Rgba pc_fill{254, 242, 248, 255};
-        const Rgba pc_out{12, 5, 14, 255};
-        if (!speaker.empty()) {
+        const Rgba pc_fill{38, 30, 44, 255};
+        const Rgba pc_out{255, 255, 255, 215};
+        if (!shown_speaker.empty()) {
             const int sp_sz = std::max(11, font_sz);
-            const int sw = std::max(74, st.measure_width(speaker, sp_sz, FontKind::Title) + 20);
-            ui_fill(r, bx, by - 19, sw, 18,
-                    {28, 13, 28, static_cast<std::uint8_t>(std::min(242, bg_a + 14))});
-            ui_stroke_round_rect(r, bx, by - 19, sw, 18, 0, {255, 92, 138, 220});
-            ui_fill(r, bx, by - 19, 3, 18, {92, 200, 255, 250});
-            st.draw_outlined(bx + 11, by - 16, speaker, pc_fill, pc_out, sp_sz, FontKind::Title);
+            const int sw = std::max(74, st.measure_width(shown_speaker, sp_sz, FontKind::Title) + 20);
+            ui_fill_round_rect(r, bx, by - 20, sw, 19, 5,
+                               {254, 250, 254, static_cast<std::uint8_t>(std::min(238, bg_a + 18))});
+            ui_stroke_round_rect(r, bx, by - 20, sw, 19, 5, {240, 128, 168, 215});
+            ui_fill(r, bx + 2, by - 17, 3, 13, {108, 198, 248, 240});
+            st.draw_outlined(bx + 11, by - 17, shown_speaker, pc_fill, pc_out, sp_sz, FontKind::Title);
         }
 
         const int pad_x = 14;
@@ -313,7 +319,7 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
             st.draw_outlined(bx + pad_x, by + pad_y + 2, "End of converted scenario.", pc_fill, pc_out,
                              font_sz, body_kind);
             st.draw_outlined(bx + pad_x, by + pad_y + line_h + 4,
-                             "Press Confirm for next scene, or Back for menu.", {198, 226, 248, 255}, pc_out,
+                             "Press Confirm for next scene, or Back for menu.", {68, 96, 148, 255}, pc_out,
                              std::max(10, font_sz - 1), body_kind);
         } else {
             const auto lines = st.wrap_px(text, bw - pad_x * 2 - 14, font_sz, body_kind);
@@ -339,8 +345,8 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
         }
         if (show_advance_prompt) {
             const int ay = by + bh - 12 + static_cast<int>(std::sin(elapsed * 4.2f) * 1.5f);
-            ui_fill(r, bx + bw - 18, ay, 9, 2, {158, 214, 255, 245});
-            ui_fill(r, bx + bw - 15, ay + 3, 6, 2, {220, 240, 255, 235});
+            ui_fill(r, bx + bw - 18, ay, 9, 2, {240, 110, 158, 240});
+            ui_fill(r, bx + bw - 15, ay + 3, 6, 2, {98, 186, 240, 235});
         }
         return;
     }
@@ -358,13 +364,13 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
     const bool soft_shadow = (prefs.opacity_pct <= 55);
     const Rgba txt_shadow = pal.dark_bg ? Rgba{0, 0, 0, 185} : Rgba{255, 255, 255, 195};
 
-    if (!speaker.empty()) {
+    if (!shown_speaker.empty()) {
         const int sp_sz = std::max(11, font_sz);
-        const int sw = std::max(84, st.measure_width(speaker, sp_sz, FontKind::Title) + 32);
+        const int sw = std::max(84, st.measure_width(shown_speaker, sp_sz, FontKind::Title) + 32);
         ui_fill_round_rect(r, bx + 10, by - 20, sw, 22, 10, pal.speaker_bg);
         ui_stroke_round_rect(r, bx + 10, by - 20, sw, 22, 10, pal.outer);
         ui_draw_diamond(r, bx + 22, by - 9, 3, pal.ribbon);
-        st.draw(bx + 30, by - 16, speaker, prefs.color_text ? line_color : pal.speaker_text, sp_sz,
+        st.draw(bx + 30, by - 16, shown_speaker, prefs.color_text ? line_color : pal.speaker_text, sp_sz,
                 FontKind::Title);
     }
 

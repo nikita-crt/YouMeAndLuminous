@@ -371,16 +371,34 @@ void VnEngine::stop_bgm(int fade_ms) {
     bgm_name_.clear();
 }
 
+namespace {
+long se_file_size(const std::string &path) {
+    FILE *fp = std::fopen(path.c_str(), "rb");
+    if (!fp)
+        return -1;
+    std::fseek(fp, 0, SEEK_END);
+    const long sz = std::ftell(fp);
+    std::fclose(fp);
+    return sz;
+}
+// On PSP (32 MB RAM), Mix_LoadWAV decodes an entire OGG into PCM on the main thread.
+// Skip oversized SE clips (e.g. 4 MB ringtones / 2 MB ambient loops) to avoid stalls and OOMs.
+constexpr long kMaxSeOggBytes = 320L * 1024L;
+} // namespace
+
 void VnEngine::play_se(const std::string &name) {
     if (!audio_ready_ || name.empty() || skip_mode_)
         return;
     std::string key = lower_str(name);
     std::string path = data_dir_ + "/se/" + key + ".ogg";
-    Mix_Chunk *chunk = Mix_LoadWAV(path.c_str());
-    if (chunk == nullptr && !key.empty() && std::isdigit(static_cast<unsigned char>(key[0]))) {
+    long sz = se_file_size(path);
+    if (sz < 0 && !key.empty() && std::isdigit(static_cast<unsigned char>(key[0]))) {
         path = data_dir_ + "/se/se" + key + ".ogg";
-        chunk = Mix_LoadWAV(path.c_str());
+        sz = se_file_size(path);
     }
+    if (sz <= 0 || sz > kMaxSeOggBytes)
+        return;
+    Mix_Chunk *chunk = Mix_LoadWAV(path.c_str());
     if (chunk == nullptr)
         return;
     if (se_ != nullptr) {
@@ -399,6 +417,9 @@ void VnEngine::play_env_se(const std::string &name) {
     if (key == env_se_name_ && Mix_Playing(kChEnvSe))
         return;
     const std::string path = data_dir_ + "/se/" + key + ".ogg";
+    const long sz = se_file_size(path);
+    if (sz <= 0 || sz > kMaxSeOggBytes)
+        return;
     Mix_Chunk *chunk = Mix_LoadWAV(path.c_str());
     if (chunk == nullptr)
         return;
