@@ -132,15 +132,15 @@ chmod +x "$APPDIR/AppRun"
 cat > "$APPDIR/YouMeAndLuminousSetup.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=Luminous Dead Setup
-Comment=Install Dead Days on PSP and PC (bring your own game data)
+Name=You Me and Luminous Setup
+Comment=Install You and Me and Her on PSP and PC (bring your own game data)
 Exec=YouMeAndLuminousSetup
-Icon=luminousdead
+Icon=youmeandluminous
 Categories=Game;
 Terminal=false
 EOF
 
-cp "$ROOT/assets/logo_120.png" "$APPDIR/luminousdead.png"
+cp "$ROOT/assets/logo_120.png" "$APPDIR/youmeandluminous.png"
 cp "$ROOT/assets/logo_120.png" "$APPDIR/.DirIcon"
 
 APPIMAGETOOL="${APPIMAGETOOL:-}"
