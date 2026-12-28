@@ -19,6 +19,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tests:
+    name: Compiler Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
   psp:
     name: PSP (EBOOT.PBP)
     runs-on: ubuntu-latest
@@ -66,7 +77,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -mwindows \
             src/main.cpp src/museum.cpp src/music_player.cpp \
             src/meta_state.cpp \
-            src/movie_screen.cpp src/mpeg_player.cpp src/thumb_cache.cpp src/pak_archive.cpp src/soft_ui.cpp src/theme.cpp src/vn_audio.cpp src/vn_engine.cpp src/vn_render.cpp src/vn_saves.cpp \
+            src/movie_screen.cpp src/mpeg_player.cpp src/thumb_cache.cpp src/pak_archive.cpp src/soft_ui.cpp src/theme.cpp src/vn_audio.cpp src/vn_engine.cpp src/vn_render.cpp src/vn_saves.cpp src/vn_vm.cpp \
             $(pkg-config --cflags --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer vorbisfile vorbis ogg) -lz \
             -o dist_win/pc_bin/YouMeAndLuminous.exe
           ldd dist_win/pc_bin/YouMeAndLuminous.exe | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -r cp -t dist_win/pc_bin/
