@@ -64,7 +64,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.2.8";
+constexpr const char *kVersion = "0.2.9";
 
 // Lightweight crash log + unclean-exit breadcrumb (works on PSP, Linux & Windows).
 // Keeps crash.log at <data_dir>/crash.log and tracks last state in <data_dir>/last_session.txt.
@@ -1260,7 +1260,7 @@ int main(int argc, char **argv) {
     (void)movies;
 
     SDL_Texture *logo =
-        SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, kLogoW, kLogoH);
+        SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, kLogoW, kLogoH);
     if (logo != nullptr) {
         SDL_UpdateTexture(logo, nullptr, kLogoPixels, kLogoW * 4);
         SDL_SetTextureBlendMode(logo, SDL_BLENDMODE_BLEND);
