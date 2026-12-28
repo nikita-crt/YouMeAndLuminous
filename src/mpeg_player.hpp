@@ -1,6 +1,6 @@
 #pragma once
-// Lightweight MPEG-1 video reader using pl_mpeg (MIT) with integer YUV420 -> RGB565LE.
-// Designed for 333 MHz PSP: ~14x smaller than LRMV v1 RGB565 zlib, 24 fps, ~65 KB/s I/O.
+// MPEG-1 video decoder wrapper around pl_mpeg (MIT).
+// Decodes into RGB565LE so PSP uploads stay half the bandwidth of RGBA8888.
 
 #include <cstdint>
 #include <string>

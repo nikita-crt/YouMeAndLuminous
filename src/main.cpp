@@ -2,8 +2,10 @@
 // Soft late-2000s anime VN / lolita summer elegance. Contains NO game assets.
 
 #include "logo_data.h"
+#include "movie_screen.hpp"
 #include "mpeg_player.hpp"
 #include "museum.hpp"
+#include "thumb_cache.hpp"
 #include "music_player.hpp"
 #include "soft_ui.hpp"
 #include "theme.hpp"
@@ -172,109 +174,6 @@ void init_crash_logger(const std::string &data_dir) {
     record_crash_breadcrumb("Startup", "", 0, "", "", "");
 }
 
-// Lightweight streaming reader for LRMV v1 (single-file zlib-compressed RGB565LE video).
-struct LrmvReader {
-    std::FILE *fp{};
-    int width{};
-    int height{};
-    int fps{15};
-    int frames{};
-    std::vector<std::uint32_t> offsets;
-    std::vector<std::uint32_t> sizes;
-    std::vector<std::uint8_t> comp_buf;
-    std::vector<std::uint8_t> raw_buf;
-    long cur_pos{-1};
-
-    ~LrmvReader() {
-        close();
-    }
-
-    void close() {
-        if (fp != nullptr) {
-            std::fclose(fp);
-            fp = nullptr;
-        }
-        offsets.clear();
-        sizes.clear();
-        comp_buf.clear();
-        raw_buf.clear();
-        width = height = frames = 0;
-        cur_pos = -1;
-    }
-
-    static std::uint32_t rd32(const std::uint8_t *p) {
-        return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
-               (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
-    }
-
-    bool open(const std::string &path) {
-        close();
-        std::FILE *f = std::fopen(path.c_str(), "rb");
-        if (f == nullptr)
-            return false;
-        std::uint8_t hdr[24];
-        if (std::fread(hdr, 1, sizeof hdr, f) != sizeof hdr || std::memcmp(hdr, "LRMV", 4) != 0) {
-            std::fclose(f);
-            return false;
-        }
-        const std::uint32_t ver = rd32(hdr + 4);
-        const std::uint32_t w = rd32(hdr + 8);
-        const std::uint32_t h = rd32(hdr + 12);
-        const std::uint32_t fps_v = rd32(hdr + 16);
-        const std::uint32_t n = rd32(hdr + 20);
-        if (ver != 1u || w == 0 || h == 0 || w > 640 || h > 480 || fps_v == 0 || n == 0 || n > 100000u) {
-            std::fclose(f);
-            return false;
-        }
-        offsets.resize(n);
-        sizes.resize(n);
-        std::uint8_t idx[8];
-        for (std::uint32_t i = 0; i < n; ++i) {
-            if (std::fread(idx, 1, 8, f) != 8) {
-                close();
-                std::fclose(f);
-                return false;
-            }
-            offsets[i] = rd32(idx);
-            sizes[i] = rd32(idx + 4);
-        }
-        fp = f;
-        width = static_cast<int>(w);
-        height = static_cast<int>(h);
-        fps = static_cast<int>(fps_v);
-        frames = static_cast<int>(n);
-        raw_buf.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 2u);
-        cur_pos = static_cast<long>(24u + n * 8u);
-        return true;
-    }
-
-    bool read_frame(int frame_idx_1based) {
-        if (fp == nullptr || frame_idx_1based < 1 || frame_idx_1based > frames)
-            return false;
-        const std::size_t i = static_cast<std::size_t>(frame_idx_1based - 1);
-        const std::uint32_t off = offsets[i];
-        const std::uint32_t csz = sizes[i];
-        if (csz == 0 || csz > 4u * 1024u * 1024u)
-            return false;
-        if (cur_pos != static_cast<long>(off)) {
-            if (std::fseek(fp, static_cast<long>(off), SEEK_SET) != 0) {
-                cur_pos = -1;
-                return false;
-            }
-            cur_pos = static_cast<long>(off);
-        }
-        comp_buf.resize(csz);
-        if (std::fread(comp_buf.data(), 1, csz, fp) != csz) {
-            cur_pos = -1;
-            return false;
-        }
-        cur_pos += static_cast<long>(csz);
-        uLongf dest_len = static_cast<uLongf>(raw_buf.size());
-        return uncompress(raw_buf.data(), &dest_len, comp_buf.data(), static_cast<uLong>(csz)) == Z_OK &&
-               dest_len == raw_buf.size();
-    }
-};
-
 bool check_has_voices(const std::string &data_dir) {
     {
         std::ifstream pak(data_dir + "/voice.pak", std::ios::binary);
@@ -409,39 +308,6 @@ std::vector<lr::MuseumEntry> filter_gallery(const lr::Museum &museum, const lr::
     return out;
 }
 
-struct MoviePrefetchJob {
-    std::string path;
-    std::vector<std::uint8_t> *out_pixels{};
-    int *out_w{};
-    int *out_h{};
-    int *out_frame{};
-    int target_frame{};
-    std::uint32_t tex_fmt{};
-    SDL_mutex *mtx{};
-};
-
-int SDLCALL movie_prefetch_worker(void *arg) {
-    MoviePrefetchJob *job = static_cast<MoviePrefetchJob *>(arg);
-    SDL_Surface *surf = IMG_Load(job->path.c_str());
-    if (surf != nullptr) {
-        const int bpp = SDL_BYTESPERPIXEL(job->tex_fmt);
-        const int pitch = surf->w * bpp;
-        std::vector<std::uint8_t> pix(static_cast<std::size_t>(pitch) * static_cast<std::size_t>(surf->h));
-        if (SDL_ConvertPixels(surf->w, surf->h, surf->format->format, surf->pixels, surf->pitch, job->tex_fmt,
-                              pix.data(), pitch) == 0) {
-            SDL_LockMutex(job->mtx);
-            *job->out_pixels = std::move(pix);
-            *job->out_w = surf->w;
-            *job->out_h = surf->h;
-            *job->out_frame = job->target_frame;
-            SDL_UnlockMutex(job->mtx);
-        }
-        SDL_FreeSurface(surf);
-    }
-    delete job;
-    return 0;
-}
-
 using Color = lr::UiColor;
 const lr::UiTheme *g_theme = &lr::get_theme(lr::ThemeId::NightRabbit);
 
@@ -477,130 +343,6 @@ static const FlowNode kFlowNodes[] = {
     {"e2201", "Ending II", 2, 0, 5},
 };
 constexpr int kFlowNodeCount = static_cast<int>(sizeof(kFlowNodes) / sizeof(kFlowNodes[0]));
-
-struct MovieInfo {
-    std::string id;    // folder name (e.g. "opening")
-    std::string title; // display title
-    std::string dir;
-    int fps{15};
-    int frames{0};
-    bool has_mpg{false};
-    bool has_lrmv{false};
-};
-
-std::vector<MovieInfo> scan_movies(const std::string &data_dir) {
-    static const struct {
-        const char *id;
-        const char *title;
-    } kKnown[] = {
-        {"opening", "Opening Movie"},
-    };
-    std::vector<MovieInfo> out;
-    for (const auto &k : kKnown) {
-        const std::string dir = data_dir + "/movies/" + k.id;
-        MovieInfo info;
-        info.id = k.id;
-        info.title = k.title;
-        info.dir = dir;
-        MpegPlayer mpg_probe;
-        if (mpg_probe.open(dir + "/video.mpg")) {
-            info.fps = mpg_probe.fps;
-            info.frames = mpg_probe.frames;
-            info.has_mpg = true;
-            mpg_probe.close();
-            if (info.frames <= 0) {
-                std::ifstream m(dir + "/meta.txt");
-                for (std::string ml; std::getline(m, ml);) {
-                    if (ml.rfind("frames=", 0) == 0)
-                        info.frames = std::max(0, std::atoi(ml.c_str() + 7));
-                }
-            }
-            if (info.frames > 0) {
-                out.push_back(std::move(info));
-                continue;
-            }
-        }
-        LrmvReader probe;
-        if (probe.open(dir + "/video.lrmv")) {
-            info.fps = probe.fps;
-            info.frames = probe.frames;
-            info.has_lrmv = true;
-            out.push_back(std::move(info));
-            continue;
-        }
-        std::ifstream meta(dir + "/meta.txt");
-        if (!meta)
-            continue;
-        for (std::string line; std::getline(meta, line);) {
-            if (line.rfind("fps=", 0) == 0)
-                info.fps = std::max(1, std::atoi(line.c_str() + 4));
-            else if (line.rfind("frames=", 0) == 0)
-                info.frames = std::max(0, std::atoi(line.c_str() + 7));
-        }
-        if (info.frames > 0)
-            out.push_back(std::move(info));
-    }
-    return out;
-}
-
-class ThumbCache {
-  public:
-    explicit ThumbCache(SDL_Renderer *r) : renderer_(r) {}
-    ~ThumbCache() {
-        clear();
-    }
-
-    void clear() {
-        for (auto &kv : cache_) {
-            if (kv.second != nullptr)
-                SDL_DestroyTexture(kv.second);
-        }
-        cache_.clear();
-    }
-
-    SDL_Texture *get(const std::string &data_dir, const std::string &bg_name) {
-        if (bg_name.empty() || bg_name == "black" || bg_name == "white" ||
-            bg_name.find(',') != std::string::npos) {
-            return nullptr;
-        }
-        auto it = cache_.find(bg_name);
-        if (it != cache_.end())
-            return it->second;
-#ifdef __PSP__
-        if (cache_.size() >= 8u)
-            clear();
-#else
-        if (cache_.size() >= 16u)
-            clear();
-#endif
-        const std::string path =
-            (bg_name.find('/') != std::string::npos) ? bg_name : (data_dir + "/bg/" + bg_name + ".png");
-        SDL_Surface *surf = IMG_Load(path.c_str());
-        if (surf == nullptr) {
-            cache_[bg_name] = nullptr;
-            return nullptr;
-        }
-        // Keep thumbnails compact for real PSP VRAM (~2 MB) when browsing gallery grids.
-        SDL_Texture *tex = nullptr;
-        if (surf->w > 160 || surf->h > 100) {
-            SDL_Surface *small = SDL_CreateRGBSurfaceWithFormat(0, 100, 56, 32, SDL_PIXELFORMAT_ABGR8888);
-            if (small != nullptr) {
-                SDL_BlitScaled(surf, nullptr, small, nullptr);
-                tex = SDL_CreateTextureFromSurface(renderer_, small);
-                SDL_FreeSurface(small);
-            }
-        }
-        if (tex == nullptr)
-            tex = SDL_CreateTextureFromSurface(renderer_, surf);
-        SDL_FreeSurface(surf);
-        cache_[bg_name] = tex;
-        return tex;
-    }
-
-  private:
-    SDL_Renderer *renderer_{};
-    std::map<std::string, SDL_Texture *> cache_;
-};
 
 struct RoomInfo {
     const char *title;
@@ -2264,7 +2006,7 @@ int main(int argc, char **argv) {
             } else {
                 if (frame_idx != movie_last_frame) {
                     if (movie_mpg.is_open()) {
-                        // Ultra-light PSP path: MPEG-1 via pl_mpeg + integer YUV420->RGB565 (~14x smaller than LRMV v1!).
+                        // MPEG-1 stream via pl_mpeg (RGB565 texture avoids extra color conversion).
                         if (movie_mpg.read_frame(frame_idx)) {
                             if (movie_tex == nullptr || movie_tex_w != movie_mpg.width ||
                                 movie_tex_h != movie_mpg.height) {

@@ -16,7 +16,7 @@ inline std::uint16_t clamp_u8(int v) {
     return static_cast<std::uint16_t>(v);
 }
 
-// Fast pure-integer BT.601 limited-range YUV420p -> RGB565LE (zero floating point on PSP!).
+// Integer BT.601 YUV420p -> RGB565LE (avoids floating-point math on PSP).
 void yuv420_to_rgb565(const plm_frame_t *frame, std::uint16_t *dst, int w, int h) {
     const std::uint8_t *y_plane = frame->y.data;
     const std::uint8_t *cb_plane = frame->cb.data;

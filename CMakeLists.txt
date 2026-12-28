@@ -11,7 +11,9 @@ add_executable(${PROJECT_NAME}
     src/museum.cpp
     src/meta_state.cpp
     src/music_player.cpp
+    src/movie_screen.cpp
     src/mpeg_player.cpp
+    src/thumb_cache.cpp
     src/pak_archive.cpp
     src/soft_ui.cpp
     src/theme.cpp

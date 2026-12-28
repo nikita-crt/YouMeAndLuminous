@@ -27,7 +27,9 @@ read -r -a SDL_LIBS <<< "$(pkg-config --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer
   "$ROOT/src/museum.cpp" \
   "$ROOT/src/meta_state.cpp" \
   "$ROOT/src/music_player.cpp" \
+  "$ROOT/src/movie_screen.cpp" \
   "$ROOT/src/mpeg_player.cpp" \
+  "$ROOT/src/thumb_cache.cpp" \
   "$ROOT/src/pak_archive.cpp" \
   "$ROOT/src/soft_ui.cpp" \
   "$ROOT/src/theme.cpp" \
