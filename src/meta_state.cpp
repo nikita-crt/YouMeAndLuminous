@@ -40,6 +40,8 @@ void MetaState::load(const std::string &data_dir) {
             lock_title = (iv != 0);
         else if (k == "about_save")
             about_save = (iv != 0);
+        else if (k == "c_route")
+            c_route = (iv != 0);
         else if (k == "miyuki_true")
             miyuki_true = (iv != 0);
         else if (k == "aoi_true")
@@ -64,6 +66,7 @@ void MetaState::save() const {
     out << "saveload_lock=" << (saveload_lock ? 1 : 0) << '\n'
         << "lock_title=" << (lock_title ? 1 : 0) << '\n'
         << "about_save=" << (about_save ? 1 : 0) << '\n'
+        << "c_route=" << (c_route ? 1 : 0) << '\n'
         << "miyuki_true=" << (miyuki_true ? 1 : 0) << '\n'
         << "aoi_true=" << (aoi_true ? 1 : 0) << '\n'
         << "complete=" << (complete ? 1 : 0) << '\n'
@@ -82,6 +85,13 @@ void MetaState::set_flag(const std::string &flag) {
         changed = true;
     } else if (flag == "about_save" && !about_save) {
         about_save = true;
+        saveload_lock = false;
+        changed = true;
+    } else if (flag == "c_route" && !c_route) {
+        c_route = true;
+        // Mirrors 0_boot_start:StartBoot: saveload_lock = (!complete && c_route && !about_save)
+        if (!complete && !about_save)
+            saveload_lock = true;
         changed = true;
     } else if (flag == "miyuki_true" && !miyuki_true) {
         miyuki_true = true;

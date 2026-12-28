@@ -14,6 +14,7 @@ public:
     bool saveload_lock = false;
     bool lock_title = false;
     bool about_save = false;
+    bool c_route = false;
     bool miyuki_true = false;
     bool aoi_true = false;
     bool complete = false;

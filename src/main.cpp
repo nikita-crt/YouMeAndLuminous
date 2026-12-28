@@ -63,7 +63,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.2.2";
+constexpr const char *kVersion = "0.2.3";
 
 // Lightweight crash log + unclean-exit breadcrumb (works on PSP, Linux & Windows).
 // Keeps crash.log at <data_dir>/crash.log and tracks last state in <data_dir>/last_session.txt.
@@ -472,7 +472,7 @@ static const FlowNode kFlowNodes[] = {
     {"a0001", "Prologue", 0, 0, 0},     {"a0111", "Rooftop", 0, 1, 1},
     {"a1111", "Act I", 0, 2, 2},        {"a2111", "Miyuki", 0, 3, 5},
     {"a3111", "Aoi", 1, 0, 1},          {"c4201", "Route C1", 1, 1, 3},
-    {"c5111", "Route C2", 1, 2, 4},     {"e1111", "Ending I", 1, 3, 2},
+    {"c5111", "Route C2", 1, 2, 4},     {"e1111a", "Ending I", 1, 3, 2},
     {"e2201", "Ending II", 2, 0, 5},
 };
 constexpr int kFlowNodeCount = static_cast<int>(sizeof(kFlowNodes) / sizeof(kFlowNodes[0]));
