@@ -34,6 +34,7 @@ read -r -a SDL_LIBS <<< "$(pkg-config --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer
   "$ROOT/src/soft_ui.cpp" \
   "$ROOT/src/theme.cpp" \
   "$ROOT/src/vn_engine.cpp" \
+  "$ROOT/src/vn_saves.cpp" \
   "${SDL_CFLAGS[@]}" "${SDL_LIBS[@]}" -lz -pthread -lm \
   -o "$PLAYER_BIN"
 strip --strip-unneeded "$PLAYER_BIN" || true

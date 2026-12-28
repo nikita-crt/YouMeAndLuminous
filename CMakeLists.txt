@@ -18,6 +18,7 @@ add_executable(${PROJECT_NAME}
     src/soft_ui.cpp
     src/theme.cpp
     src/vn_engine.cpp
+    src/vn_saves.cpp
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE -O2 -Wall -Wextra)
