@@ -21,6 +21,7 @@ add_executable(${PROJECT_NAME}
     src/vn_engine.cpp
     src/vn_render.cpp
     src/vn_saves.cpp
+    src/vn_vm.cpp
 )
 
 target_compile_options(${PROJECT_NAME} PRIVATE -O2 -Wall -Wextra)
