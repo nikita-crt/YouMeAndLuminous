@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import io
 import os
-import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -48,9 +47,11 @@ def resize_char(raw: bytes, dst: Path) -> bool:
     try:
         with Image.open(io.BytesIO(raw)) as im:
             rgba = im.convert("RGBA")
-            tw = max(1, round(PSP_H * rgba.width / rgba.height))
-            if rgba.height != PSP_H:
-                rgba = rgba.resize((tw, PSP_H), Image.Resampling.LANCZOS)
+            scale = min(PSP_H / max(1, rgba.height), PSP_W / max(1, rgba.width))
+            tw = max(1, min(PSP_W, round(rgba.width * scale)))
+            th = max(1, min(PSP_H, round(rgba.height * scale)))
+            if rgba.size != (tw, th):
+                rgba = rgba.resize((tw, th), Image.Resampling.LANCZOS)
             rgba.save(dst, format="PNG", optimize=False)
         return True
     except Exception:
@@ -67,15 +68,17 @@ def build_audio(sound_npk: Path, key: bytes, out_bgm: Path, out_se: Path) -> Tup
             norm = ent.path.lower()
             if not norm.endswith(".ogg"):
                 continue
-            stem = Path(norm).stem.lower()
+            astem = sq_compile.ascii_stem(Path(norm).stem, is_char=False)
+            if not astem:
+                continue
             if norm.startswith("media/sound/bgm/"):
-                known_bgm.add(stem)
-                dst = out_bgm / f"{stem}.ogg"
+                known_bgm.add(astem)
+                dst = out_bgm / f"{astem}.ogg"
                 if not dst.exists():
                     dst.write_bytes(arc.read(ent))
             elif norm.startswith("media/sound/se/"):
-                known_se.add(stem)
-                dst = out_se / f"{stem}.ogg"
+                known_se.add(astem)
+                dst = out_se / f"{astem}.ogg"
                 if not dst.exists():
                     dst.write_bytes(arc.read(ent))
     return known_bgm, known_se
@@ -162,6 +165,8 @@ def build_images(
     known_bgs: set[str] = set()
     known_cgs: set[str] = set()
     known_sts: set[str] = set()
+    scheduled_bg: set[str] = set()
+    scheduled_st: set[str] = set()
 
     with npk3_extract.NpkArchive(cg_npk, key) as arc:
         bg_jobs: List[Tuple[npk3_extract.NpkEntry, Path]] = []
@@ -170,21 +175,36 @@ def build_images(
             norm = ent.path.lower()
             if not norm.endswith((".png", ".jpg")):
                 continue
-            stem = Path(norm).stem.lower()
-            if norm.startswith("media/cg/bg/"):
-                known_bgs.add(stem)
-                dst = out_bg / f"{stem}.png"
-                if not dst.exists():
+            raw_stem = Path(norm).stem.lower()
+            if norm.startswith("media/cg/bg/") or (
+                norm.startswith("media/cg/ef/") and raw_stem.startswith("efbg")
+            ):
+                astem = sq_compile.ascii_stem(raw_stem, is_char=False)
+                if not astem:
+                    continue
+                known_bgs.add(astem)
+                dst = out_bg / f"{astem}.png"
+                if astem not in scheduled_bg and not dst.exists():
+                    scheduled_bg.add(astem)
                     bg_jobs.append((ent, dst))
             elif norm.startswith("media/cg/ev/"):
-                known_cgs.add(stem)
-                dst = out_bg / f"{stem}.png"
-                if not dst.exists():
+                astem = sq_compile.ascii_stem(raw_stem, is_char=False)
+                if not astem:
+                    continue
+                known_cgs.add(astem)
+                dst = out_bg / f"{astem}.png"
+                if astem not in scheduled_bg and not dst.exists():
+                    scheduled_bg.add(astem)
                     bg_jobs.append((ent, dst))
-            elif norm.startswith("media/cg/st/"):
-                known_sts.add(stem)
-                dst = out_char / f"{stem}.png"
-                if not dst.exists():
+            elif norm.startswith(("media/cg/st/1/", "media/cg/bu/1/", "media/cg/fu/1/")):
+                # Take /1/ daylight sprites so /2/ & /3/ sunset/night tints don't overwrite them (3x faster!).
+                astem = sq_compile.ascii_stem(raw_stem, is_char=True)
+                if not astem:
+                    continue
+                known_sts.add(astem)
+                dst = out_char / f"{astem}.png"
+                if astem not in scheduled_st and not dst.exists():
+                    scheduled_st.add(astem)
                     st_jobs.append((ent, dst))
 
         total_jobs = len(bg_jobs) + len(st_jobs)
@@ -232,13 +252,14 @@ def build_scripts(
                 for e in arc.entries
                 if e.path.lower().startswith("media/script/nut/")
                 and e.path.lower().endswith(".nut")
-                and not Path(e.path).stem.lower().startswith(("0_", "zdbg"))
+                and Path(e.path).stem.isascii()
+                and not Path(e.path).stem.lower().startswith(("0_", "_", "zdbg"))
             ),
             key=lambda e: Path(e.path).stem.lower(),
         )
-        for idx, ent in enumerate(nut_entries):
+        valid_scene_set = {Path(e.path).stem.lower() for e in nut_entries}
+        for ent in nut_entries:
             stem = Path(ent.path).stem.lower()
-            nxt = Path(nut_entries[idx + 1].path).stem.lower() if idx + 1 < len(nut_entries) else ""
             nut_fn = sq_compile.parse_nut(arc.read(ent))
             lang_path = f"media/script/lang/en/{stem}.nut"
             lang_map = (
@@ -256,7 +277,8 @@ def build_scripts(
                 valid_bgms,
                 valid_ses,
                 valid_voices,
-                fallback_next=nxt,
+                fallback_next="",
+                valid_scenes=valid_scene_set,
             )
             (out_scripts / f"{stem}.lrvn").write_bytes(blob)
             order.append(stem)

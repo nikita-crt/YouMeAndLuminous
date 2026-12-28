@@ -1402,7 +1402,13 @@ bool VnEngine::start(bool resume) {
         return false;
     if (resume && load_state_file(data_dir_ + "/save.dat"))
         return true;
-    const std::string prologue = resolve_scenario_name("yst00183");
+    if (meta_.c_route && !meta_.complete) {
+        const std::string miyuki_hub = resolve_scenario_name("e1111a");
+        if (std::find(scenarios_.begin(), scenarios_.end(), miyuki_hub) != scenarios_.end()) {
+            return load_scenario(miyuki_hub, 0);
+        }
+    }
+    const std::string prologue = resolve_scenario_name("a0001");
     if (std::find(scenarios_.begin(), scenarios_.end(), prologue) != scenarios_.end()) {
         return load_scenario(prologue, 0);
     }

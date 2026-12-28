@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import struct
+import zlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,51 +33,17 @@ OP_GET = 0x0E
 OP_EQ = 0x0F
 OP_NE = 0x10
 OP_ADD = 0x11
-OP_SUB = 0x12
-OP_MUL = 0x13
-OP_DIV = 0x14
-OP_MOD = 0x15
-OP_BITW = 0x16
-OP_RETURN = 0x17
 OP_LOADNULLS = 0x18
 OP_LOADROOT = 0x19
+OP_JZ_NP = 0x1A  # Nitroplus Squirrel 3.x JZ opcode
 OP_LOADBOOL = 0x1A
 OP_DMOVE = 0x1B
-OP_JMP = 0x1C
-OP_JCMP = 0x1D
-OP_JZ = 0x1E
-OP_SETOUTER = 0x1F
+OP_JZ_STD = 0x1E
 OP_GETOUTER = 0x20
 OP_NEWOBJ = 0x21
-OP_APPENDARRAY = 0x22
-OP_COMPARITH = 0x23
-OP_INC = 0x24
-OP_INCL = 0x25
-OP_PINC = 0x26
-OP_PINCL = 0x27
-OP_CMP = 0x28
-OP_EXISTS = 0x29
-OP_INSTANCEOF = 0x2A
-OP_AND = 0x2B
-OP_OR = 0x2C
-OP_NEG = 0x2D
-OP_NOT = 0x2E
-OP_BWNOT = 0x2F
-OP_CLOSURE = 0x30
-OP_YIELD = 0x31
-OP_RESUME = 0x32
-OP_FOREACH = 0x33
-OP_POSTFOREACH = 0x34
 OP_CLONE = 0x35
-OP_TYPEOF = 0x36
-OP_PUSHTRAP = 0x37
-OP_POPTRAP = 0x38
-OP_THROW = 0x39
-OP_NEWSLOTA = 0x3A
-OP_GETBASE = 0x3B
-OP_CLOSE = 0x3C
 
-# LRVN v1 opcodes matching src/vn_engine.cpp and LuminousDead/tools/ystb_compile.py
+# LRVN v1 opcodes matching src/vn_engine.cpp
 OP_TEXT = 1
 OP_HITRET = 2
 OP_CG = 3
@@ -87,6 +54,12 @@ OP_STOP_BGM = 8
 OP_SE = 9
 OP_BLACKOUT = 11
 OP_CHANGE = 12
+OP_ADD_SELECT = 16
+OP_START_SELECT = 17
+OP_ON_FLAG = 18
+OP_ON_GLOBAL_FLAG = 19
+OP_IF = 20
+OP_JUMP = 21
 OP_FLASH = 22
 OP_META_SET = 30
 OP_META_CLEAR = 31
@@ -94,7 +67,6 @@ OP_META_CLEAR = 31
 # Verified real SET transitions from Squirrel 3.0 bytecode disassembly of Totono's script.npk:
 #   - 0_boot_start:StartBoot computes: saveload_lock = (!complete && c_route && !about_save)
 #   - 0_boot_start:StartBoot computes: lock_title    = !title_on
-# Previously checking `flag in all_lits` falsely fired SET complete in a0111 (a READ)!
 _VERIFIED_META_OPS: dict[str, list[tuple[int, str]]] = {
     "a0131": [(OP_META_CLEAR, "lock_title")],
     "z9999": [(OP_META_CLEAR, "lock_title")],
@@ -107,6 +79,76 @@ _VERIFIED_META_OPS: dict[str, list[tuple[int, str]]] = {
     "e1167d": [(OP_META_SET, "complete")],
     "e3433a": [(OP_META_SET, "complete")],
 }
+
+# Canonical reboot/loop continuations for Act 2->3 and True Ending epilogues where PC calls Reboot().
+_REBOOT_NEXT_MAP: dict[str, str] = {
+    "c7143": "e1111a",
+    "e1122a": "e2111",
+    "e1122b": "e1111a",
+    "e1153a": "e1111a",
+    "e1153b": "e1111a",
+    "e1154d": "e1111a",
+    "e2005": "e2111",
+    "e3521a": "f1111",
+    "e3521b": "f1111",
+}
+
+_SLOT_X_MAP: dict[str, str] = {
+    "L": "-220",
+    "ML": "-110",
+    "C": "0",
+    "M": "0",
+    "X": "0",
+    "CR": "75",
+    "MR": "110",
+    "R": "220",
+    "RR": "270",
+}
+
+# 25 leading letters (excluding 'c' so vn_engine.cpp char_slot_key() uses 4 chars, not 2).
+_KEY_FIRST = "abdefghijklmnopqrstuvwxyz"
+_KEY_B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
+_PURE_ASCII_RE = re.compile(r"^[a-z0-9_-]+$")
+_ASCII_PREFIX_RE = re.compile(r"^([a-z0-9_]+)")
+
+
+def ascii_stem(raw_name: str, is_char: bool = False) -> str:
+    """Map any Nitroplus asset path/stem (including UTF-8 Japanese) to a collision-free pure-ASCII stem.
+
+    - Pure-ASCII non-char stems ('ttb01', 'blood01a_1') stay unchanged.
+    - Non-ASCII BGs/CGs/EFs/SEs keep their leading ASCII prefix ('bg010200_2', 'eva1111', 'efbg', 'se')
+      plus an 8-hex CRC32 suffix so vn_engine.cpp's `is_event_cg_name()` still distinguishes `ev*` from `bg*`.
+    - Character sprites (`is_char=True`) get a deterministic 4-char character slot prefix (`[a-bd-z][0-9a-z]{3}`)
+      derived from the character's base name, followed by `_{crc32:08x}`, so all outfits/expressions/busts of
+      the same character share the exact 4-char `char_slot_key()` in `vn_engine.cpp` and swap cleanly in place!
+    """
+    s = raw_name.replace("\\", "/").strip()
+    if "/" in s:
+        s = s.rsplit("/", 1)[-1]
+    if "." in s:
+        s = s.rsplit(".", 1)[0]
+    s = s.lower().lstrip("@")
+    if not s:
+        return ""
+    if is_char:
+        head = s.split("_", 1)[0]
+        if len(head) > 2 and head.startswith(("bu", "st", "fu", "3d")):
+            head = head[2:]
+        for variant_suffix in ("ヘアピン", "電波", "ボコ顔"):
+            if head.endswith(variant_suffix) and len(head) > len(variant_suffix):
+                head = head[: -len(variant_suffix)]
+        h_val = (zlib.crc32(head.encode("utf-8")) & 0xFFFFFFFF) % (25 * 36 * 36 * 36)
+        c0 = _KEY_FIRST[h_val // (36 * 36 * 36)]
+        rem = h_val % (36 * 36 * 36)
+        key4 = c0 + _KEY_B36[rem // (36 * 36)] + _KEY_B36[(rem // 36) % 36] + _KEY_B36[rem % 36]
+        full_crc = zlib.crc32(s.encode("utf-8")) & 0xFFFFFFFF
+        return f"{key4}_{full_crc:08x}"
+    if s.isascii() and _PURE_ASCII_RE.fullmatch(s):
+        return s
+    m = _ASCII_PREFIX_RE.match(s)
+    prefix = (m.group(1).rstrip("_")[:14] if m else "") or "asset"
+    full_crc = zlib.crc32(s.encode("utf-8")) & 0xFFFFFFFF
+    return f"{prefix}_{full_crc:08x}"
 
 
 class StrTab:
@@ -136,6 +178,7 @@ def encode_lrvn(ops: list[tuple[int, list[int]]], st: StrTab) -> bytes:
             out += struct.pack("<I", a)
     out += st_bytes
     return bytes(out)
+
 
 _SPEAKER_MAP = {
     "須々木心一": "Shinichi",
@@ -174,10 +217,21 @@ _SPEAKER_MAP = {
     "???": "???",
 }
 
+_JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]")
 _JP_SPEAKER_RE = re.compile(r"^\s*//【([^】]+)】\s*", re.MULTILINE)
 _VOICE_TAG_RE = re.compile(r"<voice\b[^>]*\bsrc=['\"]?([^'\">\s]+)['\"]?[^>]*>", re.IGNORECASE)
 _TAG_RE = re.compile(r"<[^>]+>")
-_VOICE_RE = re.compile(r"^[a-z]\d{2}/\d{6,}[a-z0-9_]*$", re.IGNORECASE)
+
+
+def _translate_speaker(raw_sp: str) -> str:
+    sp = raw_sp.strip()
+    if not sp:
+        return ""
+    if sp in _SPEAKER_MAP:
+        return _SPEAKER_MAP[sp]
+    if _JP_CHAR_RE.search(sp):
+        return ""
+    return sp
 
 
 @dataclass
@@ -273,9 +327,10 @@ class SQReader:
         stacksize = self.i32()
         _isgen = self.u8()
         _varparams = self.u8()
-        # Handle 4-byte aligned vs compact trailing flag across builds.
-        if self.d[self.p : self.p + 4] not in (b"TRAP", b"LIAT"):
+        if self.p + 4 <= len(self.d) and self.d[self.p : self.p + 4] not in (b"TRAP", b"LIAT"):
             self.p += 2
+        if self.p + 4 <= len(self.d) and self.d[self.p : self.p + 4] not in (b"TRAP", b"LIAT"):
+            self.p -= 2
         return SQFunction(str(name), lits, insts, funcs, stacksize)
 
 
@@ -296,8 +351,7 @@ def clean_text(raw: str) -> tuple[str, str, str]:
     voice_key = ""
     m = _JP_SPEAKER_RE.search(raw)
     if m:
-        raw_sp = m.group(1).strip()
-        speaker = _SPEAKER_MAP.get(raw_sp, raw_sp)
+        speaker = _translate_speaker(m.group(1))
         raw = raw[: m.start()] + raw[m.end() :]
     vm = _VOICE_TAG_RE.search(raw)
     if vm:
@@ -316,11 +370,7 @@ def clean_text(raw: str) -> tuple[str, str, str]:
 
 
 def extract_lang_map(lang_fn: SQFunction) -> dict[Any, str]:
-    """Extract {id -> en_text} from a media/script/lang/en/*.nut Squirrel table script.
-
-    Nitroplus compiles translation files as `TransText[10] = "..."` (OP_NEWSLOT / OP_SET)
-    rather than function calls. We interpret those table assignments directly.
-    """
+    """Extract {id -> en_text} from a media/script/lang/en/*.nut Squirrel table script."""
     mapping: dict[Any, str] = {}
     regs: dict[int, Any] = {}
     lits = lang_fn.literals
@@ -341,15 +391,14 @@ def extract_lang_map(lang_fn: SQFunction) -> dict[Any, str]:
         elif op == OP_GETK:
             regs[arg0] = lit(arg1)
         elif op in (OP_NEWSLOT, OP_SET):
-            # In Squirrel bytecode: target_table=regs[arg1], key=regs[arg2], value=regs[arg3]
             tbl = regs.get(arg1)
             key = regs.get(arg2)
             val = regs.get(arg3)
             if isinstance(val, str) and key is not None:
                 if tbl == "TransChoice":
-                    mapping[("choice", key)] = val
+                    mapping[("choice", str(key))] = val
                 elif tbl == "TransVoice":
-                    mapping[("voice", key)] = val
+                    mapping[("voice", str(key))] = val
                 else:
                     mapping[key] = val
     return mapping
@@ -362,9 +411,7 @@ def extract_calls(fn: SQFunction) -> list[tuple[str, list[Any]]]:
     lits = fn.literals
 
     def lit(idx: int) -> Any:
-        if 0 <= idx < len(lits):
-            return lits[idx]
-        return None
+        return lits[idx] if 0 <= idx < len(lits) else None
 
     for arg1, op, arg0, arg2, arg3 in fn.insts:
         if op == OP_LOAD:
@@ -373,8 +420,6 @@ def extract_calls(fn: SQFunction) -> list[tuple[str, list[Any]]]:
             regs[arg0] = arg1
         elif op == OP_LOADFLOAT:
             regs[arg0] = struct.unpack("<f", struct.pack("<i", arg1))[0]
-        elif op == OP_LOADBOOL:
-            regs[arg0] = bool(arg1)
         elif op == OP_LOADNULLS:
             for r in range(arg0, arg0 + arg1 + 1):
                 regs[r] = None
@@ -389,8 +434,7 @@ def extract_calls(fn: SQFunction) -> list[tuple[str, list[Any]]]:
         elif op == OP_LOADROOT:
             regs[arg0] = "__ROOT__"
         elif op == OP_GETK:
-            key = lit(arg1)
-            regs[arg0] = key
+            regs[arg0] = lit(arg1)
         elif op == OP_PREPCALLK:
             regs[arg0] = lit(arg1)
             regs[arg3] = regs.get(arg2)
@@ -399,7 +443,6 @@ def extract_calls(fn: SQFunction) -> list[tuple[str, list[Any]]]:
             regs[arg3] = regs.get(arg2)
         elif op in (OP_CALL, OP_TAILCALL):
             callee = regs.get(arg1)
-            # In Squirrel bytecode: args start at arg2 + 1 (arg2 is `this`), count = arg3 - 1
             nargs = max(0, arg3 - 1)
             args = [regs.get(arg2 + 1 + i) for i in range(nargs)]
             if isinstance(callee, str) and callee and callee != "__ROOT__":
@@ -418,18 +461,63 @@ def extract_calls(fn: SQFunction) -> list[tuple[str, list[Any]]]:
     return calls
 
 
-def _norm_asset_stem(name: str) -> str:
-    s = name.replace("\\", "/").strip()
-    if "/" in s:
-        s = s.rsplit("/", 1)[-1]
-    if "." in s:
-        s = s.rsplit(".", 1)[0]
-    return s.lower()
+def extract_navigation(scene_name: str, nut_fn: SQFunction) -> tuple[dict[int, str], str]:
+    """Extract ({choice_idx_0based: target_scene}, default_next_scene) from Squirrel bytecode."""
+    low_self = scene_name.lower()
+    branches: dict[int, str] = {}
+    default_next = ""
 
+    for sub in [nut_fn] + list(nut_fn.funcs):
+        lits = sub.literals
 
-def _pack_str(s: str) -> bytes:
-    b = s.encode("utf-8", errors="replace")[:65535]
-    return struct.pack("<H", len(b)) + b
+        def lit(idx: int) -> Any:
+            return lits[idx] if 0 <= idx < len(lits) else None
+
+        regs: dict[int, Any] = {}
+        active_choice_idx: int | None = None
+        branch_end_pc = -1
+
+        for pc, (arg1, op, arg0, arg2, arg3) in enumerate(sub.insts):
+            if pc >= branch_end_pc:
+                active_choice_idx = None
+            if op == OP_LOAD:
+                regs[arg0] = lit(arg1)
+            elif op == OP_LOADINT:
+                regs[arg0] = arg1
+            elif op == OP_DLOAD:
+                regs[arg0] = lit(arg1)
+                regs[arg2] = lit(arg3)
+            elif op == OP_MOVE:
+                regs[arg0] = regs.get(arg1)
+            elif op == OP_GETK:
+                regs[arg0] = lit(arg1)
+            elif op == OP_EQ:
+                v1, v2 = regs.get(arg1), regs.get(arg2)
+                if v1 == "choice_select" and isinstance(v2, int):
+                    regs[arg0] = ("__CHOICE_EQ__", v2)
+                elif v2 == "choice_select" and isinstance(v1, int):
+                    regs[arg0] = ("__CHOICE_EQ__", v1)
+                else:
+                    regs[arg0] = None
+            elif op in (OP_JZ_NP, OP_JZ_STD):
+                cond = regs.get(arg0)
+                if isinstance(cond, tuple) and cond[0] == "__CHOICE_EQ__":
+                    active_choice_idx = cond[1]
+                    branch_end_pc = pc + 1 + max(1, arg1)
+            elif op == OP_SET:
+                k = regs.get(arg2)
+                v = regs.get(arg3)
+                if k == "GameName" and isinstance(v, str) and v.lower().endswith(".nut"):
+                    tgt = v.rsplit(".", 1)[0].lower()
+                    if tgt and tgt != low_self:
+                        if active_choice_idx is not None:
+                            branches.setdefault(active_choice_idx, tgt)
+                        else:
+                            default_next = tgt
+
+    if not default_next and not branches:
+        default_next = _REBOOT_NEXT_MAP.get(low_self, "")
+    return branches, default_next
 
 
 def _clean_line(s: str) -> str:
@@ -445,16 +533,59 @@ def _clean_line(s: str) -> str:
         .replace("\u3000", " ")
         .replace("\u300c", '"')
         .replace("\u300d", '"')
+        .replace("\u30fb", "- ")
+        .replace("\u2192", "->")
+        .replace("\u2190", "<-")
+        .replace("\u2191", "^")
+        .replace("\u2193", "v")
+        .replace("\uff0f", "/")
+        .replace("\uff3c", "\\")
+        .replace("\u25cb", "O")
+        .replace("\u25a1", "[]")
+        .replace("\u534d", "X")
         .replace("\r", " ")
         .replace("\n", " ")
         .strip()
     )
 
 
+def _resolve_choice_options(
+    scene_low: str,
+    cname: str,
+    args: list[Any],
+    lang_map: dict[Any, str],
+) -> list[str]:
+    if cname == "SetFinalChoice":
+        return ["Choose Miyuki", "Choose Aoi"]
+    if scene_low == "e1111a" and cname == "SetChoice3":
+        opts = [
+            _clean_line(clean_text(lang_map.get(("choice", f"10_{i}"), ""))[2])
+            for i in (1, 2, 3)
+        ]
+        return [o for o in opts if o]
+
+    choice_id = args[0] if args and isinstance(args[0], int) else None
+    raw_opts = [a for a in (args[1:] if choice_id is not None else args) if isinstance(a, str) and a.strip()]
+    resolved: list[str] = []
+    for idx_1based, raw_opt in enumerate(raw_opts, 1):
+        en_opt = None
+        if choice_id is not None:
+            en_opt = lang_map.get(("choice", f"{choice_id}_{idx_1based}"))
+            if not en_opt and len(raw_opts) == 1:
+                en_opt = lang_map.get(("choice", str(choice_id)))
+        cand = en_opt or lang_map.get(raw_opt, raw_opt)
+        cleaned = _clean_line(clean_text(cand)[2])
+        if cleaned and not _JP_CHAR_RE.search(cleaned):
+            resolved.append(cleaned)
+        elif cleaned:
+            resolved.append(f"Option {idx_1based}")
+    return resolved
+
+
 def compile_scene(
     scene_name: str,
     nut_fn: SQFunction,
-    lang_map: dict[str, str],
+    lang_map: dict[Any, str],
     valid_bgs: set[str],
     valid_cgs: set[str],
     valid_sts: set[str],
@@ -462,8 +593,10 @@ def compile_scene(
     valid_ses: set[str],
     valid_voices: set[str],
     fallback_next: str = "",
+    valid_scenes: set[str] | None = None,
 ) -> tuple[bytes, dict[str, int]]:
     """Compile a single Totono scene .nut into exact LRVN v1 bytes + stats."""
+    low_scene = scene_name.lower()
     target_funcs = [f for f in nut_fn.funcs if f.name not in ("main", "endfile")]
     if not target_funcs:
         target_funcs = [nut_fn]
@@ -473,87 +606,159 @@ def compile_scene(
     stats = {"lines": 0, "voices": 0, "bgs": 0, "cgs": 0, "bgms": 0, "choices": 0, "jumps": 0}
     current_voice = ""
     current_speaker = ""
+    active_slots: dict[str, str] = {}
+    pending_choice_opts: list[str] = []
+    emitted_choices: list[tuple[int, list[str]]] = []
+
+    def resolve_target(tgt: str) -> str:
+        t = tgt.lower()
+        if not t or valid_scenes is None or t in valid_scenes:
+            return t
+        for cand in (f"{t}_1", f"{t}a"):
+            if cand in valid_scenes:
+                return cand
+        return t
 
     def emit_bg_or_cg(raw_path: str) -> None:
-        stem = _norm_asset_stem(raw_path)
-        if not stem:
+        astem = ascii_stem(raw_path, is_char=False)
+        if not astem:
             return
-        if stem in valid_cgs:
-            ops.append((OP_CG, [st.intern(stem)]))
+        if astem in valid_cgs:
+            active_slots.clear()
+            ops.append((OP_CG, [st.intern(astem)]))
             stats["cgs"] += 1
-        elif stem in valid_bgs:
-            ops.append((OP_CG, [st.intern(stem)]))
+        elif astem in valid_bgs:
+            ops.append((OP_CG, [st.intern(astem)]))
             stats["bgs"] += 1
 
-    # Track endfile jump target
-    next_scene = ""
-    for f in nut_fn.funcs:
-        if f.name == "endfile":
-            for lit in f.literals:
-                if isinstance(lit, str) and lit.lower().endswith(".nut"):
-                    cand = lit.rsplit(".", 1)[0].lower()
-                    if cand != scene_name.lower():
-                        next_scene = cand
-    if not next_scene and fallback_next:
+    def flush_pending_choice() -> None:
+        nonlocal pending_choice_opts
+        if not pending_choice_opts:
+            return
+        # If two conditional SetChoice+WaitChoice branches inside the same select function share
+        # the exact same leading options (e.g. unlocked 3-option vs locked 2-option), keep the richer set!
+        if emitted_choices:
+            prev_op_start, prev_opts = emitted_choices[-1]
+            shorter = min(len(prev_opts), len(pending_choice_opts))
+            if shorter >= 2 and prev_opts[:shorter] == pending_choice_opts[:shorter] and prev_op_start == len(ops) - (len(prev_opts) + 1):
+                if len(pending_choice_opts) > len(prev_opts):
+                    del ops[prev_op_start:]
+                    emitted_choices.pop()
+                    stats["choices"] -= 1
+                else:
+                    pending_choice_opts = []
+                    return
+        start_idx = len(ops)
+        for opt_label in pending_choice_opts:
+            ops.append((OP_ADD_SELECT, [st.intern(opt_label)]))
+        ops.append((OP_START_SELECT, []))
+        emitted_choices.append((start_idx, list(pending_choice_opts)))
+        stats["choices"] += 1
+        pending_choice_opts = []
+
+    choice_branches, next_scene = extract_navigation(low_scene, nut_fn)
+    if not next_scene and not choice_branches and fallback_next:
         next_scene = fallback_next
 
     for fn in target_funcs:
         calls = extract_calls(fn)
         for cname, args in calls:
-            if cname in ("PrintBG", "FadeBG", "CreateBG", "SetBG"):
+            if cname in ("BG", "Bg", "PrintBG", "FadeBG", "FadeBg", "CreateBG", "SetBG"):
                 for a in args:
-                    if isinstance(a, str) and a.lower().startswith(("bg", "ev", "cg/")):
+                    if isinstance(a, str) and a.lower().startswith(("bg", "ev", "efbg", "cg/")):
                         emit_bg_or_cg(a)
                         break
             elif cname in ("CreateTextureSP", "CreateTextureEX", "CreateTexture"):
                 for a in args:
-                    if isinstance(a, str) and ("cg/bg/" in a.lower() or "cg/ev/" in a.lower()):
-                        emit_bg_or_cg(a)
-                        break
+                    if isinstance(a, str):
+                        al = a.lower()
+                        if "cg/bg/" in al or "cg/ev/" in al or "cg/ef/efbg" in al or al.startswith("efbg"):
+                            emit_bg_or_cg(a)
+                            break
             elif cname in ("St", "CreateSt", "OnBG"):
+                slot_code = "C"
+                if args and isinstance(args[0], str) and args[0].upper() in _SLOT_X_MAP:
+                    slot_code = args[0].upper()
+                order_val = args[1] if len(args) > 1 and isinstance(args[1], int) else 300
+                x_str = _SLOT_X_MAP.get(slot_code, "0")
                 for a in args:
-                    if isinstance(a, str) and (
-                        "cg/st/" in a.lower() or a.lower().startswith(("st", "bu"))
-                    ):
-                        stem = _norm_asset_stem(a)
-                        if stem in valid_sts:
-                            ops.append((OP_CHAR, [st.intern(stem), 0]))
-                        break
-            elif cname in ("DeleteSt", "DeleteAllSt", "StDelete"):
-                ops.append((OP_CLEAR_CHAR, [0]))
+                    if isinstance(a, str):
+                        al = a.lower()
+                        if (
+                            "cg/st/" in al
+                            or "cg/bu/" in al
+                            or "cg/fu/" in al
+                            or al.startswith(("st", "bu", "fu", "3d"))
+                        ):
+                            astem = ascii_stem(a, is_char=True)
+                            if astem in valid_sts:
+                                new_k4 = astem[:4]
+                                old_k4 = active_slots.get(slot_code)
+                                if old_k4 and old_k4 != new_k4:
+                                    ops.append((OP_CLEAR_CHAR, [st.intern(old_k4)]))
+                                for k_slot in [k for k, v in active_slots.items() if v == new_k4 and k != slot_code]:
+                                    active_slots.pop(k_slot, None)
+                                active_slots[slot_code] = new_k4
+                                ops.append(
+                                    (
+                                        OP_CHAR,
+                                        [
+                                            st.intern(astem),
+                                            st.intern(x_str),
+                                            st.intern("0"),
+                                            st.intern(str(order_val)),
+                                        ],
+                                    )
+                                )
+                            break
+            elif cname == "DeleteAllSt":
+                active_slots.clear()
+                ops.append((OP_CLEAR_CHAR, [st.intern("")]))
+            elif cname in ("DeleteSt", "StDelete"):
+                slot_arg = args[0].upper() if (args and isinstance(args[0], str)) else ""
+                if slot_arg in active_slots:
+                    old_k4 = active_slots.pop(slot_arg)
+                    ops.append((OP_CLEAR_CHAR, [st.intern(old_k4)]))
+                elif slot_arg in ("ALL", "*", ""):
+                    active_slots.clear()
+                    ops.append((OP_CLEAR_CHAR, [st.intern("")]))
             elif cname in ("MusicStart", "CreateBGM", "PlayBGM", "SoundPlay", "PushMusicPlayStack"):
                 for a in args:
                     if isinstance(a, str):
-                        stem = _norm_asset_stem(a)
-                        cand = stem
+                        cand = ascii_stem(a, is_char=False)
                         if cand not in valid_bgms and cand.startswith("bgm"):
                             cand = "ttb" + cand[3:]
                         if cand in valid_bgms:
                             ops.append((OP_BGM, [st.intern(cand)]))
                             stats["bgms"] += 1
                             break
-            elif cname == "CreateSE":
+            elif cname in ("CreateSE", "OnSE", "SoundPlaySE"):
                 for a in args:
                     if isinstance(a, str):
-                        stem = _norm_asset_stem(a)
-                        if stem in valid_ses:
-                            ops.append((OP_SE, [st.intern(stem)]))
+                        astem = ascii_stem(a, is_char=False)
+                        if astem in valid_ses:
+                            ops.append((OP_SE, [st.intern(astem)]))
                             break
             elif cname == "StopBGM":
                 ops.append((OP_STOP_BGM, []))
-            elif cname in ("CreateVoice", "SetVoice"):
+            elif cname in ("CreateVoice", "SetVoice", "CreateVOICESE"):
                 for a in args:
                     if isinstance(a, str):
                         v = a.replace("\\", "/").strip().lower()
+                        if v.startswith("voice/"):
+                            v = v[6:]
+                        if "." in v:
+                            v = v.rsplit(".", 1)[0]
                         if v in valid_voices:
                             current_voice = v
                             break
             elif cname == "Fw":
                 for a in args:
                     if isinstance(a, str) and a.startswith("nw"):
-                        jp = a[2:].strip()
-                        current_speaker = _SPEAKER_MAP.get(jp, jp)
+                        current_speaker = _translate_speaker(a[2:])
                         break
+            elif cname in ("DeleteFw", "ClearFw"):
+                current_speaker = ""
             elif cname in ("Print", "TypeBegin", "AddText"):
                 line_id = args[0] if args and isinstance(args[0], int) else None
                 for a in args:
@@ -571,55 +776,87 @@ def compile_scene(
                         continue
                     sp = _clean_line(sp or jp_sp or current_speaker)
                     vk = en_voice or jp_voice or current_voice
-                    voice_sid = 0xFFFFFFFF
+                    voice_str = ""
                     if vk and vk in valid_voices:
-                        # voice.pak flattens "a11/1100010b01.ogg" -> "a11_1100010b01.ogg"
-                        voice_sid = st.intern(vk.replace("/", "_"))
+                        voice_str = vk.replace("/", "_")
                         stats["voices"] += 1
                     current_voice = ""
-                    ops.append((OP_TEXT, [st.intern(sp), st.intern(txt), voice_sid]))
-                    ops.append((OP_HITRET, []))
+                    # vn_engine.cpp OP_TEXT expects: args[0]=speaker, args[1]=voice, args[2]=line!
+                    ops.append((OP_TEXT, [st.intern(sp), st.intern(voice_str), st.intern(txt)]))
                     stats["lines"] += 1
                     break
-            elif cname in ("SetChoice", "SetChoice2", "AddChoice"):
-                choice_id = args[0] if args and isinstance(args[0], int) else None
-                choices = []
-                for idx_a, a in enumerate(args):
-                    if isinstance(a, str) and a.strip():
-                        c_en = None
-                        if choice_id is not None:
-                            c_en = lang_map.get(("choice", choice_id))
-                        c_raw = c_en if (c_en and idx_a == 1) else lang_map.get(a, a)
-                        cleaned = _clean_line(clean_text(c_raw)[2])
-                        if cleaned:
-                            choices.append(cleaned)
-                if choices:
-                    prompt = " / ".join(choices)
-                    ops.append((OP_TEXT, [st.intern("Choice"), st.intern(prompt), 0xFFFFFFFF]))
-                    ops.append((OP_HITRET, []))
-                    stats["choices"] += 1
+            elif cname == "SetChoice00":
+                opts = _resolve_choice_options(low_scene, cname, args, lang_map)
+                if opts:
+                    ops.append((OP_TEXT, [st.intern(""), st.intern(""), st.intern(opts[0])]))
+                    stats["lines"] += 1
+            elif cname == "WaitChoice00":
+                pass
+            elif cname in (
+                "SetChoice",
+                "SetChoice1",
+                "SetChoice2",
+                "SetChoice3",
+                "SetFinalChoice",
+                "AddChoice",
+            ):
+                opts = _resolve_choice_options(low_scene, cname, args, lang_map)
+                if opts and len(opts) >= len(pending_choice_opts):
+                    pending_choice_opts = opts
+            elif cname in (
+                "WaitChoice",
+                "WaitChoice1",
+                "WaitChoice2",
+                "WaitChoice3",
+                "WaitFinalChoice",
+            ):
+                flush_pending_choice()
 
-    if stats["lines"] == 0 and lang_map:
+    flush_pending_choice()
+
+    if stats["lines"] == 0 and stats["choices"] == 0 and lang_map:
         for k, v in lang_map.items():
             if isinstance(k, tuple) or (isinstance(k, str) and k.startswith("__voice__:")):
                 continue
             sp, vk, txt = clean_text(v)
             txt = _clean_line(txt)
             if txt:
-                voice_sid = 0xFFFFFFFF
+                voice_str = ""
                 if vk and vk in valid_voices:
-                    voice_sid = st.intern(vk.replace("/", "_"))
+                    voice_str = vk.replace("/", "_")
                     stats["voices"] += 1
-                ops.append((OP_TEXT, [st.intern(_clean_line(sp)), st.intern(txt), voice_sid]))
-                ops.append((OP_HITRET, []))
+                ops.append((OP_TEXT, [st.intern(_clean_line(sp)), st.intern(voice_str), st.intern(txt)]))
                 stats["lines"] += 1
 
-    # Emit only verified meta/4th-wall state transitions (executed by lr::MetaState).
-    for meta_op, flag_name in _VERIFIED_META_OPS.get(scene_name.lower(), ()):
+    # Emit verified meta/4th-wall state transitions + persistent route flag for f1111 epilogue routing.
+    for meta_op, flag_name in _VERIFIED_META_OPS.get(low_scene, ()):
         ops.append((meta_op, [st.intern(flag_name)]))
+    if low_scene == "e3521a":
+        ops.append((OP_ON_GLOBAL_FLAG, [st.intern("901")]))
+    elif low_scene == "e3521b":
+        ops.append((OP_ON_GLOBAL_FLAG, [st.intern("902")]))
+
+    # f1111 branches into f1112b (Aoi True Epilogue) vs f1112a (Miyuki True Epilogue) based on flag 902.
+    if low_scene == "f1111":
+        skip_pc = len(ops) + 2
+        ops.append((OP_IF, [st.intern("ChkGlobalFlagOn(902)"), st.intern(str(skip_pc))]))
+        ops.append((OP_CHANGE, [st.intern("f1112b")]))
+        ops.append((OP_CHANGE, [st.intern("f1112a")]))
+        stats["jumps"] += 2
+        return encode_lrvn(ops, st), stats
+
+    # Emit interactive choice branch table (ChkSelect is 1-based in vn_engine.cpp).
+    if low_scene == "e1111a":
+        choice_branches = {0: "e1121", 1: "e1131", 2: "e1211"}
+    for opt_idx, target_sc in sorted(choice_branches.items()):
+        resolved_sc = resolve_target(target_sc)
+        skip_pc = len(ops) + 2
+        ops.append((OP_IF, [st.intern(f"ChkSelect({opt_idx + 1})"), st.intern(str(skip_pc))]))
+        ops.append((OP_CHANGE, [st.intern(resolved_sc)]))
+        stats["jumps"] += 1
 
     if next_scene:
-        ops.append((OP_CHANGE, [st.intern(next_scene)]))
+        ops.append((OP_CHANGE, [st.intern(resolve_target(next_scene))]))
         stats["jumps"] += 1
 
     return encode_lrvn(ops, st), stats

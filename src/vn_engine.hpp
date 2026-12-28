@@ -98,7 +98,7 @@ struct SaveState {
 };
 
 constexpr int kSaveSlotCount = 36;
-constexpr std::size_t kTotalScriptLines = 34098;
+constexpr std::size_t kTotalScriptLines = 16655;
 
 class VnEngine {
   public:
