@@ -2,6 +2,7 @@
 // Soft late-2000s anime VN / lolita summer elegance. Contains NO game assets.
 
 #include "logo_data.h"
+#include "mpeg_player.hpp"
 #include "museum.hpp"
 #include "music_player.hpp"
 #include "soft_ui.hpp"
@@ -63,7 +64,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.2.7";
+constexpr const char *kVersion = "0.2.8";
 
 // Lightweight crash log + unclean-exit breadcrumb (works on PSP, Linux & Windows).
 // Keeps crash.log at <data_dir>/crash.log and tracks last state in <data_dir>/last_session.txt.
@@ -483,6 +484,7 @@ struct MovieInfo {
     std::string dir;
     int fps{15};
     int frames{0};
+    bool has_mpg{false};
     bool has_lrmv{false};
 };
 
@@ -500,6 +502,24 @@ std::vector<MovieInfo> scan_movies(const std::string &data_dir) {
         info.id = k.id;
         info.title = k.title;
         info.dir = dir;
+        MpegPlayer mpg_probe;
+        if (mpg_probe.open(dir + "/video.mpg")) {
+            info.fps = mpg_probe.fps;
+            info.frames = mpg_probe.frames;
+            info.has_mpg = true;
+            mpg_probe.close();
+            if (info.frames <= 0) {
+                std::ifstream m(dir + "/meta.txt");
+                for (std::string ml; std::getline(m, ml);) {
+                    if (ml.rfind("frames=", 0) == 0)
+                        info.frames = std::max(0, std::atoi(ml.c_str() + 7));
+                }
+            }
+            if (info.frames > 0) {
+                out.push_back(std::move(info));
+                continue;
+            }
+        }
         LrmvReader probe;
         if (probe.open(dir + "/video.lrmv")) {
             info.fps = probe.fps;
@@ -1287,6 +1307,7 @@ int main(int argc, char **argv) {
     int movie_next_h = 0;
     int movie_next_frame = -1;
     Mix_Music *movie_audio = nullptr;
+    MpegPlayer movie_mpg;
     LrmvReader movie_lrmv;
     Screen movie_return_screen = Screen::Room;
     Screen save_return_screen = Screen::Main;
@@ -1312,6 +1333,7 @@ int main(int argc, char **argv) {
             SDL_DestroyTexture(movie_tex);
             movie_tex = nullptr;
         }
+        movie_mpg.close();
         movie_lrmv.close();
         movie_tex_w = 0;
         movie_tex_h = 0;
@@ -1335,7 +1357,9 @@ int main(int argc, char **argv) {
         movie_return_screen = return_to;
         movie_last_frame = -1;
         const MovieInfo &minfo = movies[static_cast<std::size_t>(idx)];
-        if (minfo.has_lrmv) {
+        if (minfo.has_mpg) {
+            movie_mpg.open(minfo.dir + "/video.mpg");
+        } else if (minfo.has_lrmv) {
             movie_lrmv.open(minfo.dir + "/video.lrmv");
         }
         const std::string audio_path = minfo.dir + "/audio.ogg";
@@ -2239,7 +2263,31 @@ int main(int argc, char **argv) {
                 screen = movie_return_screen;
             } else {
                 if (frame_idx != movie_last_frame) {
-                    if (movie_lrmv.fp != nullptr) {
+                    if (movie_mpg.is_open()) {
+                        // Ultra-light PSP path: MPEG-1 via pl_mpeg + integer YUV420->RGB565 (~14x smaller than LRMV v1!).
+                        if (movie_mpg.read_frame(frame_idx)) {
+                            if (movie_tex == nullptr || movie_tex_w != movie_mpg.width ||
+                                movie_tex_h != movie_mpg.height) {
+                                if (movie_tex != nullptr)
+                                    SDL_DestroyTexture(movie_tex);
+                                movie_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
+                                                              SDL_TEXTUREACCESS_STREAMING, movie_mpg.width,
+                                                              movie_mpg.height);
+                                if (movie_tex != nullptr) {
+#if SDL_VERSION_ATLEAST(2, 0, 12)
+                                    SDL_SetTextureScaleMode(movie_tex, SDL_ScaleModeLinear);
+#endif
+                                    movie_tex_w = movie_mpg.width;
+                                    movie_tex_h = movie_mpg.height;
+                                }
+                            }
+                            if (movie_tex != nullptr) {
+                                SDL_UpdateTexture(movie_tex, nullptr, movie_mpg.raw_buf.data(),
+                                                  movie_mpg.width * 2);
+                            }
+                        }
+                        movie_last_frame = frame_idx;
+                    } else if (movie_lrmv.fp != nullptr) {
                         // Ultra-fast PSP path: single-file zlib RGB565LE (~3 ms decode, zero color convert!).
                         if (movie_lrmv.read_frame(frame_idx)) {
                             if (movie_tex == nullptr || movie_tex_w != movie_lrmv.width ||

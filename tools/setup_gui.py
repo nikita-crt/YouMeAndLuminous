@@ -31,7 +31,7 @@ if str(TOOLS_DIR) not in sys.path:
 if hasattr(sys, "_MEIPASS") and sys._MEIPASS not in sys.path:
     sys.path.insert(0, sys._MEIPASS)
 
-APP_VERSION = "0.2.7"
+APP_VERSION = "0.2.8"
 GITHUB_REPO = "nikita-crt/YouMeAndLuminous"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
@@ -643,6 +643,59 @@ def launch_gui() -> int:
                        font=("Segoe UI", 10, "bold"), padx=16, pady=7)
     go_btn.pack(side="left")
     tk.Button(btns, text="Check Install", bg=PANEL, fg=TEXT, padx=12, pady=7, command=_show_check).pack(side="left", padx=(8, 0))
+
+    def _on_sync_videos():
+        gp = game_var.get().strip()
+        op = out_var.get().strip()
+        if not gp or not op:
+            messagebox.showwarning(GAME_FOLDER_NAME, "Please choose both a PC game folder and your PSP/output folder.")
+            return
+        vid_btn.configure(state="disabled", text="Converting...")
+
+        def work():
+            try:
+                import build_movies
+                target, is_psp = resolve_install_target(Path(op))
+                movies_dst = target / "data" / "movies"
+                if not build_movies.find_ffmpeg():
+                    root.after(0, lambda: messagebox.showwarning(
+                        "ffmpeg Required",
+                        "Please install ffmpeg so opening videos can be converted for PSP."))
+                    return
+                stage = _pick_stage_dir(Path(gp)) if is_psp else target
+                try:
+                    tmp_movies = stage / "movies" if is_psp else movies_dst
+                    n = build_movies.build_movies_for_game(GAME_FOLDER_NAME, Path(gp), tmp_movies, log=log)
+                    if is_psp and n > 0:
+                        files = [p for p in sorted(tmp_movies.rglob("*")) if p.is_file()]
+                        for idx, item in enumerate(files, 1):
+                            rel = item.relative_to(tmp_movies)
+                            dst = movies_dst / rel
+                            dst.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copy2(item, dst)
+                            set_progress(idx / max(1, len(files)), f"Copying videos to PSP ({idx}/{len(files)})...")
+                    if n > 0:
+                        log(f"Synced {n} optimized MPEG-1 movie(s) -> {movies_dst}")
+                        root.after(0, lambda cnt=n: messagebox.showinfo(
+                            "Videos Ready",
+                            f"Converted & installed {cnt} PSP-optimized movie(s) (24 fps MPEG-1)!\n{movies_dst}"))
+                    else:
+                        root.after(0, lambda: messagebox.showinfo(
+                            "Videos",
+                            "No convertible videos found in the selected PC game folder."))
+                finally:
+                    if is_psp:
+                        shutil.rmtree(stage, ignore_errors=True)
+            except Exception as exc:
+                log(f"ERROR syncing videos: {exc}")
+                root.after(0, lambda err=str(exc): messagebox.showerror("Video Sync Error", err))
+            finally:
+                root.after(0, lambda: vid_btn.configure(state="normal", text="Add Videos"))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    vid_btn = tk.Button(btns, text="Add Videos", bg="#2D4A6B", fg="#FFFFFF", relief="flat", padx=12, pady=7, command=_on_sync_videos)
+    vid_btn.pack(side="left", padx=(8, 0))
     tk.Button(btns, text="Open Folder", bg=PANEL, fg=TEXT, padx=12, pady=7,
               command=lambda: out_var.get().strip() and open_folder(resolve_install_target(Path(out_var.get().strip()))[0])).pack(side="right")
 

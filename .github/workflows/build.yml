@@ -66,7 +66,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -mwindows \
             src/main.cpp src/museum.cpp src/music_player.cpp \
             src/meta_state.cpp \
-            src/pak_archive.cpp src/soft_ui.cpp src/theme.cpp src/vn_engine.cpp \
+            src/mpeg_player.cpp src/pak_archive.cpp src/soft_ui.cpp src/theme.cpp src/vn_engine.cpp \
             $(pkg-config --cflags --libs sdl2 SDL2_ttf SDL2_image SDL2_mixer vorbisfile vorbis ogg) -lz \
             -o dist_win/pc_bin/YouMeAndLuminous.exe
           ldd dist_win/pc_bin/YouMeAndLuminous.exe | awk '/\/ucrt64\/bin\// {print $3}' | sort -u | xargs -r cp -t dist_win/pc_bin/
@@ -93,6 +93,7 @@ jobs:
             --add-data "tools/sq_compile.py;." `
             --add-data "tools/build_totono_data.py;." `
             --add-data "tools/pack_pak.py;." `
+            --add-data "tools/build_movies.py;." `
             --add-data "assets/logo_120.png;." `
             tools/setup_gui.py
           Copy-Item dist/YouMeAndLuminousSetup.exe dist_win/YouMeAndLuminousSetup.exe
