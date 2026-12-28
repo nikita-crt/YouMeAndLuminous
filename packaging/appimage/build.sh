@@ -97,6 +97,7 @@ PY="${PYTHON:-python3}"
   --add-data "$ROOT/tools/sq_compile.py:." \
   --add-data "$ROOT/tools/build_totono_data.py:." \
   --add-data "$ROOT/tools/pack_pak.py:." \
+  --add-data "$ROOT/tools/setup_base.py:." \
   --add-data "$ROOT/tools/build_movies.py:." \
   --add-data "$ROOT/assets/logo_120.png:." \
   "$ROOT/tools/setup_gui.py"
@@ -137,16 +138,7 @@ esac
 EOF
 chmod +x "$APPDIR/AppRun"
 
-cat > "$APPDIR/YouMeAndLuminousSetup.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=You Me and Luminous Setup
-Comment=Install You and Me and Her on PSP and PC (bring your own game data)
-Exec=YouMeAndLuminousSetup
-Icon=youmeandluminous
-Categories=Game;
-Terminal=false
-EOF
+"$PY" "$ROOT/tools/gen_desktop.py" "$ROOT/game.json" "$APPDIR/YouMeAndLuminousSetup.desktop"
 
 cp "$ROOT/assets/logo_120.png" "$APPDIR/youmeandluminous.png"
 cp "$ROOT/assets/logo_120.png" "$APPDIR/.DirIcon"

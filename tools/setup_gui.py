@@ -22,6 +22,14 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+
+from setup_base import (
+    detect_psp_roots as _core_detect_psp_roots,
+    is_psp_root as _core_is_psp_root,
+    make_ssl_context as _core_make_ssl_context,
+    parse_version as _core_parse_version,
+    resolve_psp_game_dir as _core_resolve_psp_game_dir,
+)
 from typing import Callable, Optional
 from urllib.request import Request, urlopen
 

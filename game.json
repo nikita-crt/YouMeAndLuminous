@@ -1,0 +1,13 @@
+{
+  "slug": "YouMeAndLuminous",
+  "title": "You Me and Luminous",
+  "desktop_name": "You Me and Luminous Setup",
+  "desktop_comment": "Install You and Me and Her (Totono) on PSP and PC (bring your own game data)",
+  "game_name": "You and Me and Her (Totono)",
+  "engine": "Nitroplus NPK3",
+  "accent": "#FF5C8A",
+  "min_scripts": 671,
+  "has_voices": true,
+  "has_videos": true,
+  "video_source": "dx.npk"
+}
