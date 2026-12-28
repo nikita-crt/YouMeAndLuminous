@@ -469,7 +469,7 @@ void VnEngine::render(float elapsed, bool paused) {
         draw_bg_layer(bg_texture_, bg_is_solid_, bg_solid_, 255);
     }
 
-    if (!blackout_) {
+    if (!blackout_ && !bg_is_solid_) {
         // Count active sprites and check if multiple characters share x=0 (stacked at center).
         int active_count = 0;
         bool all_centered = true;

@@ -82,7 +82,7 @@ bool is_event_cg_name(const std::string &lower_name) {
         std::isalpha(static_cast<unsigned char>(lower_name[1]))) {
         return true;
     }
-    return lower_name.rfind("sp", 0) == 0;
+    return lower_name.rfind("sp", 0) == 0 || lower_name.rfind("cg", 0) == 0;
 }
 
 } // namespace
@@ -260,7 +260,7 @@ void VnEngine::run_until_pause() {
             }
             break;
         case OP_CHAR:
-            if (ins.args.size() >= 4)
+            if (ins.args.size() >= 4 && !bg_is_solid_ && !is_event_cg_name(bg_name_))
                 set_char(str(ins.args[0]), std::atoi(str(ins.args[1]).c_str()),
                          std::atoi(str(ins.args[2]).c_str()), std::atoi(str(ins.args[3]).c_str()), true);
             break;

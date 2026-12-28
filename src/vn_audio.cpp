@@ -355,19 +355,14 @@ void VnEngine::play_bgm(const std::string &name, int fade_ms) {
     bgm_ = next;
     bgm_name_ = key;
     apply_volumes();
-    if (fade_ms > 0)
-        Mix_FadeInMusic(bgm_, -1, fade_ms);
-    else
-        Mix_PlayMusic(bgm_, -1);
+    const int eff_fade = (fade_ms > 0) ? fade_ms : 450;
+    Mix_FadeInMusic(bgm_, -1, eff_fade);
 }
 
 void VnEngine::stop_bgm(int fade_ms) {
     if (!audio_ready_ || bgm_ == nullptr)
         return;
-    if (fade_ms > 0)
-        Mix_FadeOutMusic(fade_ms);
-    else
-        Mix_HaltMusic();
+    Mix_FadeOutMusic((fade_ms > 0) ? fade_ms : 350);
     bgm_name_.clear();
 }
 
