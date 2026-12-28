@@ -19,6 +19,7 @@ add_executable(${PROJECT_NAME}
     src/theme.cpp
     src/vn_audio.cpp
     src/vn_engine.cpp
+    src/vn_render.cpp
     src/vn_saves.cpp
 )
 
