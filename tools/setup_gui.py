@@ -62,6 +62,33 @@ def check_latest_release(timeout: float = 8.0) -> Optional[dict]:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _download_asset(url: str, dst: Path, user_agent: str, progress_cb: Optional[Callable[[float, str], None]] = None) -> None:
+    req = Request(url, headers={"User-Agent": user_agent})
+    tmp = dst.with_name(dst.name + ".new")
+    try:
+        with urlopen(req, timeout=60.0, context=_make_ssl_context()) as resp:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            with tmp.open("wb") as out:
+                while True:
+                    chunk = resp.read(256 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    done += len(chunk)
+                    if progress_cb is not None and total > 0:
+                        progress_cb(min(1.0, done / total), f"Downloading update ({done / 1048576:.1f} / {total / 1048576:.1f} MB)...")
+        if os.name != "nt":
+            os.chmod(tmp, 0o755)
+        os.replace(tmp, dst)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except Exception:
+            pass
+        raise
+
+
 def resource_dir() -> Path:
     if hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS)
@@ -375,7 +402,7 @@ def launch_gui() -> int:
     tk.Label(title_box, text="You and Me and Her (Nitroplus NPK3)  ·  PSP, PPSSPP, Linux & Windows",
              font=("Segoe UI", 9), fg="#C8E2FA", bg=HEADER).pack(anchor="w")
 
-    upd_btn = tk.Button(header, text="Check Updates", relief="flat", bg=HEADER_BTN, fg="#FFFFFF",
+    upd_btn = tk.Button(header, text="Update Launcher", relief="flat", bg=HEADER_BTN, fg="#FFFFFF",
                         activebackground="#7A2E66", activeforeground="#FFFFFF", padx=12, pady=5)
     upd_btn.pack(side="right", padx=14)
 
@@ -494,18 +521,117 @@ def launch_gui() -> int:
         tk.Button(win, text="Close", command=win.destroy, bg=PANEL, fg=TEXT, padx=16, pady=4).pack(pady=12)
 
     def _on_check_updates():
+        upd_btn.configure(state="disabled", text="Checking...")
+        status_var.set("Checking GitHub Releases for launcher updates...")
+
+        def _finish(btn_text: str, status_msg: Optional[str] = None):
+            upd_btn.configure(state="normal", text=btn_text)
+            if status_msg is not None:
+                status_var.set(status_msg)
+
         def work():
             try:
-                rel = check_latest_release()
+                rel = check_latest_release() or {}
                 tag = rel.get("tag_name", "")
-                if _parse_version(tag) > _parse_version(APP_VERSION):
-                    root.after(0, lambda: messagebox.showinfo(
+                if not tag or _parse_version(tag) <= _parse_version(APP_VERSION):
+                    root.after(0, lambda: _finish("Up to date!", f"Launcher is up to date (v{APP_VERSION})."))
+                    return
+
+                assets = {a.get("name", ""): a.get("browser_download_url", "") for a in (rel.get("assets") or [])}
+                html_url = rel.get("html_url") or RELEASES_PAGE_URL
+                appimage_path = os.environ.get("APPIMAGE")
+
+                # Case 1: Running as Linux AppImage — download & swap in place.
+                if appimage_path:
+                    want_name = f"{GAME_FOLDER_NAME}Setup-x86_64.AppImage"
+                    dl_url = assets.get(want_name) or next((u for n, u in assets.items() if n.endswith(".AppImage") and u), "")
+                    if dl_url:
+                        def _ask_and_dl_linux():
+                            if not messagebox.askyesno(
+                                "Update Launcher",
+                                f"{GAME_FOLDER_NAME} Setup {tag} is available (you have v{APP_VERSION}).\n\nDownload and update now?",
+                            ):
+                                _finish("Update Launcher", f"Update {tag} skipped.")
+                                return
+                            def dl_work():
+                                try:
+                                    _download_asset(
+                                        dl_url,
+                                        Path(appimage_path),
+                                        f"{GAME_FOLDER_NAME}Setup/{APP_VERSION}",
+                                        lambda p, m: set_progress(p, m),
+                                    )
+                                    log(f"Updated launcher AppImage to {tag}: {appimage_path}")
+                                    root.after(0, lambda: (
+                                        _finish(f"Updated {tag}", f"Updated to {tag}! Close and reopen launcher."),
+                                        messagebox.showinfo(
+                                            "Update Complete",
+                                            f"Updated to {tag}!\nClose and reopen the launcher to use the new version.",
+                                        ),
+                                    ))
+                                except Exception as exc:
+                                    log(f"ERROR updating launcher: {exc}")
+                                    root.after(0, lambda err=str(exc): (
+                                        _finish("Update Launcher", f"Update failed: {err}"),
+                                        messagebox.showerror("Update Failed", err),
+                                    ))
+                            threading.Thread(target=dl_work, daemon=True).start()
+                        root.after(0, _ask_and_dl_linux)
+                        return
+
+                # Case 2: Running as Windows frozen EXE — download side-by-side.
+                if getattr(sys, "frozen", False) and os.name == "nt":
+                    want_name = f"{GAME_FOLDER_NAME}Setup.exe"
+                    dl_url = assets.get(want_name) or next((u for n, u in assets.items() if n.endswith(".exe") and u), "")
+                    if dl_url:
+                        exe_path = Path(sys.executable)
+                        new_path = exe_path.with_name(f"{GAME_FOLDER_NAME}Setup-{tag}.exe")
+                        def _ask_and_dl_win():
+                            if not messagebox.askyesno(
+                                "Update Launcher",
+                                f"{GAME_FOLDER_NAME} Setup {tag} is available (you have v{APP_VERSION}).\n\nDownload as {new_path.name}?",
+                            ):
+                                _finish("Update Launcher", f"Update {tag} skipped.")
+                                return
+                            def dl_work():
+                                try:
+                                    _download_asset(
+                                        dl_url,
+                                        new_path,
+                                        f"{GAME_FOLDER_NAME}Setup/{APP_VERSION}",
+                                        lambda p, m: set_progress(p, m),
+                                    )
+                                    log(f"Downloaded launcher {tag}: {new_path}")
+                                    root.after(0, lambda: (
+                                        _finish(f"Downloaded {tag}", f"Saved {new_path.name}!"),
+                                        messagebox.showinfo("Update Downloaded", f"Downloaded {tag} as:\n{new_path}"),
+                                    ))
+                                except Exception as exc:
+                                    log(f"ERROR updating launcher: {exc}")
+                                    root.after(0, lambda err=str(exc): (
+                                        _finish("Update Launcher", f"Update failed: {err}"),
+                                        messagebox.showerror("Update Failed", err),
+                                    ))
+                            threading.Thread(target=dl_work, daemon=True).start()
+                        root.after(0, _ask_and_dl_win)
+                        return
+
+                # Case 3: Running from source — open GitHub release page.
+                def _open_rel():
+                    import webbrowser
+                    if messagebox.askyesno(
                         "Update Available",
-                        f"You Me and Luminous {tag} is available!\nOpen: {RELEASES_PAGE_URL}"))
-                else:
-                    root.after(0, lambda: upd_btn.configure(text="Up to date!"))
+                        f"{GAME_FOLDER_NAME} Setup {tag} is available (you have v{APP_VERSION}).\n\nOpen release page?",
+                    ):
+                        webbrowser.open(html_url)
+                    _finish("Update Launcher", f"Update {tag} available on GitHub.")
+                root.after(0, _open_rel)
             except Exception as e:
-                root.after(0, lambda: messagebox.showerror("Update Check", str(e)))
+                root.after(0, lambda err=str(e): (
+                    _finish("Update Launcher", f"Update check failed: {err}"),
+                    messagebox.showerror("Update Check", err),
+                ))
+
         threading.Thread(target=work, daemon=True).start()
 
     upd_btn.configure(command=_on_check_updates)
