@@ -358,14 +358,14 @@ static const RoomInfo kRooms[] = {
         "Origin & PSP port notes",
         0,
         {
-            "You Me and Luminous brings Totono (PC, Nitroplus)",
+            "You Me and Luminous brings You and Me and Her (Totono)",
             "to PlayStation Portable as a native homebrew engine.",
             "",
-            "The PC release runs on YU-RIS v474 (.ypf / .ybn).",
-            "This project converts your local .ypf archives into",
-            "compact PSP-ready scripts, images, and audio.",
+            "The PC release runs on Nitroplus NPK3 (.npk / .nut).",
+            "This project converts your local .npk archives into",
+            "compact PSP-ready scripts, images, video, and audio.",
             "",
-            "Content notice: 18+ / Extreme horror & adult themes.",
+            "Content notice: 18+ / Psychological & adult themes.",
         },
         8,
     },
@@ -385,17 +385,18 @@ static const RoomInfo kRooms[] = {
     },
     {
         "Scripts",
-        "YU-RIS YPF v500 & YSTB tech",
+        "Nitroplus NPK3 & Squirrel tech",
         3,
         {
-            "YPF v500 archives: raw PNG/OGG + zlib YSTB scripts.",
-            "Scripts: bn.ypf (453 story scenes, 34,098 lines).",
+            "NPK3 archives: AES-256-CBC + zstd, Squirrel .nut.",
+            "script.npk: 671 scenes, 16,785 lines (English).",
             "",
-            "  cg.ypf  ->  1,749 BGs/CGs & 765 sprites",
-            "  sn/se   ->  21 BGM & 211 SFX (.ogg)",
-            "  vo.ypf  ->  9,446 voices (voice.pak)",
+            "  cg.npk     ->  991 BGs/CGs & 835 sprites",
+            "  sound.npk  ->  BGM & 333 SFX (.ogg)",
+            "  voice.npk  ->  7,765 voices (voice.pak)",
+            "  dx.npk     ->  opening (MPEG-1, 24 fps)",
         },
-        6,
+        7,
     },
     {
         "Stats",
@@ -914,7 +915,7 @@ void render_stats_room(SDL_Renderer *r, const lr::Museum &museum, const lr::VnEn
 
     lr::ui_draw_lace_divider(r, 34, 196, 412, t.divider, t.pearl);
     st.draw_center(kScreenW / 2, 205,
-                   "PC source: YU-RIS v474 (.ypf)  ·  cg.ypf · sn.ypf · se.ypf · vo.ypf · bn.ypf", t.muted, 9,
+                   "PC source: Nitroplus NPK3 (.npk)  ·  script · cg · sound · voice · dx", t.muted, 9,
                    lr::FontKind::Body);
 }
 
@@ -924,13 +925,13 @@ void render_scripts_room(SDL_Renderer *r, const RoomInfo &room, const lr::Museum
     const Color accent = room_accent(room.accent_slot);
     lr::ui_draw_double_card(r, 20, 56, 440, 182, 12, t.panel_bg, accent, t.panel_inner, t.panel_shadow);
     for (int i = 0; i < room.line_count; ++i) {
-        st.draw(36, 70 + i * 18, room.body[i], t.text, 11, lr::FontKind::Body);
+        st.draw(36, 68 + i * 16, room.body[i], t.text, 11, lr::FontKind::Body);
     }
     lr::ui_draw_lace_divider(r, 34, 184, 412, t.divider, accent);
     char line[80];
     std::snprintf(line, sizeof line, "Compiled LRVN v1 scripts ready: %zu", museum.script_count());
     st.draw(36, 194, line, museum.script_count() > 0 ? t.mint : t.gold, 11, lr::FontKind::Body);
-    st.draw(36, 212, "Press Play on Home to start at yst00183 or resume save.dat.", t.muted, 10,
+    st.draw(36, 212, "Press Play on Home to start at a0001 or resume save.dat.", t.muted, 10,
             lr::FontKind::Body);
 }
 
