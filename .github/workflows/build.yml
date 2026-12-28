@@ -85,8 +85,10 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed `
             --name YouMeAndLuminousSetup `
             --icon assets/logo.ico `
+            --paths tools `
             --collect-data certifi `
             --collect-all cryptography `
+            --collect-all zstandard `
             --add-data "tools/npk3_extract.py;." `
             --add-data "tools/sq_compile.py;." `
             --add-data "tools/build_totono_data.py;." `

@@ -15,12 +15,16 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import List, Tuple
+from typing import Callable, List, Optional, Tuple
 
 from PIL import Image
 
 TOOLS_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(TOOLS_DIR))
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+if hasattr(sys, "_MEIPASS") and sys._MEIPASS not in sys.path:
+    sys.path.insert(0, sys._MEIPASS)
+
 import npk3_extract
 import pack_pak
 import sq_compile
@@ -77,29 +81,81 @@ def build_audio(sound_npk: Path, key: bytes, out_bgm: Path, out_se: Path) -> Tup
     return known_bgm, known_se
 
 
-def build_voices(voice_npk: Path, key: bytes, out_pak: Path, tmp_dir: Path) -> set[str]:
+def scan_voices(voice_npk: Path, key: bytes) -> set[str]:
     known: set[str] = set()
-    vdir = tmp_dir / "voices"
-    vdir.mkdir(parents=True, exist_ok=True)
+    if not voice_npk.is_file():
+        return known
     with npk3_extract.NpkArchive(voice_npk, key) as arc:
+        for ent in arc.entries:
+            norm = ent.path.lower()
+            if norm.endswith(".ogg") and norm.startswith("media/voice/"):
+                known.add(os.path.splitext(norm[len("media/voice/") :])[0])
+    return known
+
+
+def build_voices(
+    voice_npk: Path,
+    key: bytes,
+    out_pak: Path,
+    tmp_dir: Optional[Path] = None,
+    progress_cb: Optional[Callable[[int, int], None]] = None,
+) -> set[str]:
+    """Stream voice.npk directly into a single LRPK v1 voice.pak (zero temp files!)."""
+    del tmp_dir
+    known: set[str] = set()
+    if not voice_npk.is_file():
+        return known
+
+    out_pak.parent.mkdir(parents=True, exist_ok=True)
+    with npk3_extract.NpkArchive(voice_npk, key) as arc:
+        voice_entries: List[Tuple[str, str, npk3_extract.NpkEntry]] = []
         for ent in arc.entries:
             norm = ent.path.lower()
             if not norm.endswith(".ogg") or not norm.startswith("media/voice/"):
                 continue
-            rel = norm[len("media/voice/") :]
-            stem_slash = os.path.splitext(rel)[0]
+            stem_slash = os.path.splitext(norm[len("media/voice/") :])[0]
             known.add(stem_slash)
-            if not out_pak.exists():
-                flat_name = stem_slash.replace("/", "_") + ".ogg"
-                (vdir / flat_name).write_bytes(arc.read(ent))
-    if not out_pak.exists() and any(vdir.iterdir()):
-        pack_pak.pack_dir_to_pak(vdir, out_pak)
-        shutil.rmtree(vdir, ignore_errors=True)
+            flat_stem = stem_slash.replace("/", "_").lower()
+            voice_entries.append((flat_stem, stem_slash, ent))
+
+        if out_pak.exists():
+            return known
+
+        voice_entries.sort(key=lambda item: item[0])
+        total = len(voice_entries)
+        tmp_pak = out_pak.with_suffix(out_pak.suffix + ".tmp")
+        index: List[Tuple[str, int, int]] = []
+        seen: set[str] = set()
+        try:
+            with tmp_pak.open("wb", buffering=4 * 1024 * 1024) as dst_fp:
+                dst_fp.write(b"\x00" * pack_pak.HEADER_SIZE)
+                for i, (flat_stem, _, ent) in enumerate(voice_entries, 1):
+                    if not flat_stem or flat_stem in seen or len(flat_stem.encode("utf-8")) > 255:
+                        continue
+                    data = arc.read(ent)
+                    if not data:
+                        continue
+                    seen.add(flat_stem)
+                    off = dst_fp.tell()
+                    dst_fp.write(data)
+                    index.append((flat_stem, off, len(data)))
+                    if progress_cb is not None and (i % 500 == 0 or i == total):
+                        progress_cb(i, total)
+                pack_pak._write_index_and_header(dst_fp, index)
+            tmp_pak.replace(out_pak)
+        finally:
+            tmp_pak.unlink(missing_ok=True)
+
     return known
 
 
 def build_images(
-    cg_npk: Path, key: bytes, out_bg: Path, out_char: Path, workers: int
+    cg_npk: Path,
+    key: bytes,
+    out_bg: Path,
+    out_char: Path,
+    workers: int,
+    progress_cb: Optional[Callable[[int, int], None]] = None,
 ) -> Tuple[set[str], set[str], set[str]]:
     out_bg.mkdir(parents=True, exist_ok=True)
     out_char.mkdir(parents=True, exist_ok=True)
@@ -131,21 +187,25 @@ def build_images(
                 if not dst.exists():
                     st_jobs.append((ent, dst))
 
+        total_jobs = len(bg_jobs) + len(st_jobs)
+        done_jobs = 0
+        batch_sz = 64
+
+        def _run_batched(jobs: List[Tuple[npk3_extract.NpkEntry, Path]], fn) -> None:
+            nonlocal done_jobs
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                for start in range(0, len(jobs), batch_sz):
+                    chunk = jobs[start : start + batch_sz]
+                    futs = [ex.submit(fn, arc.read(ent), dst) for ent, dst in chunk]
+                    for f in futs:
+                        f.result()
+                    done_jobs += len(chunk)
+                    if progress_cb is not None and total_jobs > 0:
+                        progress_cb(done_jobs, total_jobs)
+
         print(f"Converting {len(bg_jobs)} BGs/CGs and {len(st_jobs)} sprites ({workers} threads)...")
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            futs = []
-            for ent, dst in bg_jobs:
-                raw = arc.read(ent)
-                futs.append(ex.submit(resize_bg, raw, dst))
-            for f in futs:
-                f.result()
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            futs = []
-            for ent, dst in st_jobs:
-                raw = arc.read(ent)
-                futs.append(ex.submit(resize_char, raw, dst))
-            for f in futs:
-                f.result()
+        _run_batched(bg_jobs, resize_bg)
+        _run_batched(st_jobs, resize_char)
 
     return known_bgs, known_cgs, known_sts
 
@@ -236,9 +296,7 @@ def main() -> int:
     args = ap.parse_args()
 
     out = args.work / "psp_data"
-    tmp = args.work / "_tmp_totono"
     out.mkdir(parents=True, exist_ok=True)
-    tmp.mkdir(parents=True, exist_ok=True)
 
     edition, key = npk3_extract.detect_totono_key(args.game_dir / "script.npk")
     print(f"Detected You and Me and Her ({edition}) NPK3 archive.")
@@ -249,9 +307,10 @@ def main() -> int:
     print(f"    BGM={len(known_bgm)}, SE={len(known_se)} ({time.time() - t0:.1f}s)")
 
     print("2/4 Packing voices (voice.npk -> voice.pak)...")
-    known_voices: set[str] = set()
     if not args.no_voices:
-        known_voices = build_voices(args.game_dir / "voice.npk", key, out / "voice.pak", tmp)
+        known_voices = build_voices(args.game_dir / "voice.npk", key, out / "voice.pak")
+    else:
+        known_voices = scan_voices(args.game_dir / "voice.npk", key)
     print(f"    Voices={len(known_voices)} ({time.time() - t0:.1f}s)")
 
     print("3/4 Converting cg.npk (BGs, CGs & sprites -> 480x272)...")
@@ -274,7 +333,6 @@ def main() -> int:
         known_se,
         known_voices,
     )
-    shutil.rmtree(tmp, ignore_errors=True)
     print(f"DONE in {time.time() - t0:.1f}s -> {out}")
     print(totals)
     return 0

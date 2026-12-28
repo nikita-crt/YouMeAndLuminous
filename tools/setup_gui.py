@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """You Me and Luminous Setup — GUI & CLI converter for You and Me and Her (PSP, Linux & Windows).
 
-Converts the user's own legally obtained PC copy of You and Me and Her (Nitroplus NPK3:
-pac/script.npk, pac/cg.npk, pac/sound.npk, pac/voice.npk, optional pac/vo.ypf) into a compact
-~1.1 GB PSP/PC-ready data/ folder running on the You Me and Luminous engine.
-Zero external decoders (no Mono, no ffmpeg) — 100% pure Python + Pillow!
+Converts the user's own legally obtained PC copy of You and Me and Her: A Love Story
+(Nitroplus NPK3: script.npk, cg.npk, sound.npk, optional voice.npk) into a compact
+PSP/PC-ready data/ folder running on the You Me and Luminous engine.
+Zero external decoders (no Mono, no ffmpeg) — 100% pure Python + Pillow + cryptography!
 Zero copyrighted game assets are included, bundled, or uploaded.
 """
 
@@ -28,8 +28,10 @@ from urllib.request import Request, urlopen
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+if hasattr(sys, "_MEIPASS") and sys._MEIPASS not in sys.path:
+    sys.path.insert(0, sys._MEIPASS)
 
-APP_VERSION = "0.2.3"
+APP_VERSION = "0.2.4"
 GITHUB_REPO = "nikita-crt/YouMeAndLuminous"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
@@ -87,22 +89,23 @@ def find_player_binary() -> Optional[Path]:
     return None
 
 
-def _pac_dir(game_dir: Path) -> Path:
-    if (game_dir / "pac").is_dir():
+def _npk_dir(game_dir: Path) -> Path:
+    if (game_dir / "script.npk").is_file():
+        return game_dir
+    if (game_dir / "pac" / "script.npk").is_file():
         return game_dir / "pac"
     return game_dir
 
 
 def validate_game_dir(game_dir: Path) -> tuple[bool, list[str], dict[str, bool]]:
-    pac = _pac_dir(game_dir)
+    npk = _npk_dir(game_dir)
     required = {
-        "script.npk": (pac / "script.npk").is_file(),
-        "cg.npk": (pac / "cg.npk").is_file(),
-        "sound.npk": (pac / "sound.npk").is_file(),
-        "voice.npk": (pac / "voice.npk").is_file(),
+        "script.npk": (npk / "script.npk").is_file(),
+        "cg.npk": (npk / "cg.npk").is_file(),
+        "sound.npk": (npk / "sound.npk").is_file(),
     }
     optional = {
-        "vo.ypf": (pac / "vo.ypf").is_file(),
+        "voice.npk": (npk / "voice.npk").is_file(),
     }
     missing = [k for k, ok in required.items() if not ok]
     return (len(missing) == 0), missing, {**required, **optional}
@@ -141,7 +144,6 @@ def detect_psp_roots() -> list[Path]:
 
 
 def resolve_install_target(raw_path: Path) -> tuple[Path, bool]:
-    # Never confuse a PSP drive whose label happens to be "PSP" with the inner PSP/ folder!
     if _is_psp_root(raw_path):
         return raw_path / "PSP" / "GAME" / GAME_FOLDER_NAME, True
     if raw_path.name.upper() == "GAME" and _is_psp_root(raw_path.parent):
@@ -154,6 +156,19 @@ def resolve_install_target(raw_path: Path) -> tuple[Path, bool]:
         return raw_path / GAME_FOLDER_NAME, True
     is_psp = any(p.name.upper() == "PSP" for p in raw_path.parents)
     return raw_path, is_psp
+
+
+def _pick_stage_dir(game_dir: Path) -> Path:
+    """Prefer staging on the same drive as game_dir (e.g. HDD) to spare small SSD / RAM /tmp."""
+    for cand in (game_dir.resolve().parent, game_dir.resolve()):
+        try:
+            if cand.is_dir() and os.access(cand, os.W_OK):
+                free_gb = shutil.disk_usage(cand).free / (1024**3)
+                if free_gb >= 3.0:
+                    return Path(tempfile.mkdtemp(prefix=".luminous_totono_stage_", dir=str(cand)))
+        except Exception:
+            pass
+    return Path(tempfile.mkdtemp(prefix="luminous_totono_"))
 
 
 def _count_files(directory: Path, exts: tuple[str, ...]) -> int:
@@ -182,16 +197,16 @@ def diagnose_install(target_dir: Path) -> list[tuple[str, str, str]]:
     checks.append(("OK" if eboot.is_file() else "MISS", "EBOOT.PBP (PSP)",
                    f"Found ({eboot.stat().st_size / 1048576:.1f} MB)" if eboot.is_file() else "Not found (optional for PC play)"))
     sc_n = _count_files(data_dir / "scripts", (".lrvn",))
-    checks.append(("OK" if sc_n >= 450 else "WARN", "Story scripts", f"{sc_n} compiled .lrvn scenes"))
+    checks.append(("OK" if sc_n >= 650 else "WARN", "Story scripts", f"{sc_n} compiled .lrvn scenes"))
     bg_n = _count_files(data_dir / "bg", (".png",))
-    checks.append(("OK" if bg_n >= 1700 else "WARN", "Backgrounds & CGs", f"{bg_n} images in data/bg/"))
+    checks.append(("OK" if bg_n >= 900 else "WARN", "Backgrounds & CGs", f"{bg_n} images in data/bg/"))
     ch_n = _count_files(data_dir / "char", (".png",))
-    checks.append(("OK" if ch_n >= 750 else "WARN", "Character sprites", f"{ch_n} sprites in data/char/"))
+    checks.append(("OK" if ch_n >= 300 else "WARN", "Character sprites", f"{ch_n} sprites in data/char/"))
     bgm_n = _count_files(data_dir / "bgm", (".ogg",))
     se_n = _count_files(data_dir / "se", (".ogg",))
-    checks.append(("OK" if bgm_n >= 20 else "WARN", "BGM & SFX audio", f"{bgm_n} music tracks · {se_n} SFX"))
+    checks.append(("OK" if bgm_n >= 40 else "WARN", "BGM & SFX audio", f"{bgm_n} music tracks · {se_n} SFX"))
     vc = _read_lrpk_count(data_dir / "voice.pak")
-    checks.append(("OK" if (vc and vc >= 9000) else "WARN", "Voices (voice.pak)",
+    checks.append(("OK" if (vc and vc >= 7000) else "WARN", "Voices (voice.pak)",
                    f"{vc:,} lines packed" if vc else "Not installed (optional)"))
     return checks
 
@@ -207,57 +222,83 @@ def run_conversion(
     if not ok:
         raise FileNotFoundError("Missing required files: " + ", ".join(missing))
 
-    pac = _pac_dir(game_dir)
+    npk = _npk_dir(game_dir)
     target, is_psp = resolve_install_target(out_dir)
     target.mkdir(parents=True, exist_ok=True)
     log(f"Target folder: {target} ({'PSP layout' if is_psp else 'PC layout'})")
 
     import build_totono_data as bed
-    import ypf_extract
+    import npk3_extract
 
-    stage_root = Path(tempfile.mkdtemp(prefix="luminous_dead_")) if is_psp else target
+    edition, key = npk3_extract.detect_totono_key(npk / "script.npk")
+    log(f"Detected You and Me and Her ({edition}) NPK3 archive.")
+
+    stage_root = _pick_stage_dir(npk) if is_psp else target
     try:
         data_out = stage_root / "data" if is_psp else target / "data"
-        tmp = stage_root / "_tmp_eu"
         data_out.mkdir(parents=True, exist_ok=True)
-        tmp.mkdir(parents=True, exist_ok=True)
         workers = max(2, os.cpu_count() or 4)
 
-        progress(0.08, "Extracting sound.npk & voice.npk audio...")
-        known_bgm = bed.build_audio(pac / "sound.npk", data_out / "bgm")
-        known_se = bed.build_audio(pac / "voice.npk", data_out / "se")
+        progress(0.05, "Extracting sound.npk (BGM & SFX)...")
+        known_bgm, known_se = bed.build_audio(npk / "sound.npk", key, data_out / "bgm", data_out / "se")
         log(f"Ready: {len(known_bgm)} BGM tracks, {len(known_se)} SFX.")
 
         known_voices: set[str] = set()
-        if include_voices and (pac / "vo.ypf").is_file():
-            progress(0.22, "Packing vo.ypf -> voice.pak (~9,446 voices)...")
-            known_voices = bed.build_voices(pac / "vo.ypf", data_out / "voice.pak", tmp)
-            log(f"Packed {len(known_voices)} voice lines into voice.pak.")
-        elif (pac / "vo.ypf").is_file():
-            vo = ypf_extract.YpfArchive(pac / "vo.ypf")
-            known_voices = {Path(e.name.replace("\\", "/")).stem.lower() for e in vo.entries if e.name.lower().endswith(".ogg")}
+        voice_npk = npk / "voice.npk"
+        if include_voices and voice_npk.is_file():
+            progress(0.15, "Streaming voice.npk -> voice.pak (~7,765 voices)...")
+            known_voices = bed.build_voices(
+                voice_npk,
+                key,
+                data_out / "voice.pak",
+                progress_cb=lambda i, n: progress(
+                    0.15 + 0.25 * (i / max(1, n)),
+                    f"Packing voice.pak ({i:,} / {n:,} voices)...",
+                ),
+            )
+            log(f"Packed {len(known_voices):,} voice lines into voice.pak.")
+        elif voice_npk.is_file():
+            known_voices = bed.scan_voices(voice_npk, key)
 
-        progress(0.48, "Converting cg.npk (BGs, CGs & sprites)...")
-        known_bgs, known_chars = bed.build_images(pac / "cg.npk", data_out / "bg", data_out / "char", workers)
-        log(f"Ready: {len(known_bgs)} backgrounds/CGs, {len(known_chars)} character sprites.")
+        progress(0.42, "Converting cg.npk (BGs, CGs & sprites -> 480x272)...")
+        known_bgs, known_cgs, known_sts = bed.build_images(
+            npk / "cg.npk",
+            key,
+            data_out / "bg",
+            data_out / "char",
+            workers,
+            progress_cb=lambda i, n: progress(
+                0.42 + 0.36 * (i / max(1, n)),
+                f"Converting images ({i:,} / {n:,})...",
+            ),
+        )
+        log(f"Ready: {len(known_bgs)} BGs, {len(known_cgs)} CGs, {len(known_sts)} sprites.")
 
-        progress(0.80, "Compiling script.npk YSTB scripts...")
-        st = bed.build_scripts(pac / "script.npk", data_out / "scripts", known_bgs, known_chars, known_bgm, known_se, known_voices)
-        log(f"Compiled {st['scenarios']} scenes ({st['lines']} lines, {st['voices']} voiced, {st['bgm']} BGM cues).")
-
-        shutil.rmtree(tmp, ignore_errors=True)
+        progress(0.80, "Compiling script.npk (Squirrel RIQS -> LRVN v1)...")
+        st = bed.build_scripts(
+            npk / "script.npk",
+            key,
+            data_out / "scripts",
+            known_bgs,
+            known_cgs,
+            known_sts,
+            known_bgm,
+            known_se,
+            known_voices,
+        )
+        log(f"Compiled {st['scenes']} scenes ({st['lines']:,} lines, {st['voices']:,} voiced, {st['bgms']} BGM cues).")
 
         if is_psp:
-            progress(0.90, "Copying data/ to PSP (sequential)...")
+            files = [p for p in sorted(data_out.rglob("*")) if p.is_file()]
+            total_f = max(1, len(files))
             dest_data = target / "data"
-            for item in sorted(data_out.rglob("*")):
+            for idx, item in enumerate(files, 1):
                 rel = item.relative_to(data_out)
                 dst = dest_data / rel
-                if item.is_dir():
-                    dst.mkdir(parents=True, exist_ok=True)
-                else:
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(item, dst)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(item, dst)
+                if idx % 150 == 0 or idx == total_f:
+                    progress(0.88 + 0.10 * (idx / total_f), f"Copying data/ to PSP ({idx:,} / {total_f:,} files)...")
 
         player = find_player_binary()
         if player and not is_psp:
@@ -277,7 +318,7 @@ def run_conversion(
         progress(1.0, "Done!")
         return target
     finally:
-        if is_psp:
+        if is_psp and stage_root != target:
             shutil.rmtree(stage_root, ignore_errors=True)
 
 
@@ -335,7 +376,7 @@ def launch_gui() -> int:
              font=("Segoe UI", 9), fg="#C8E2FA", bg=HEADER).pack(anchor="w")
 
     upd_btn = tk.Button(header, text="Check Updates", relief="flat", bg=HEADER_BTN, fg="#FFFFFF",
-                        activebackground="#345685", activeforeground="#FFFFFF", padx=12, pady=5)
+                        activebackground="#7A2E66", activeforeground="#FFFFFF", padx=12, pady=5)
     upd_btn.pack(side="right", padx=14)
 
     body = tk.Frame(root, bg=BG, padx=20, pady=14)
@@ -344,11 +385,11 @@ def launch_gui() -> int:
     game_var = tk.StringVar()
     out_var = tk.StringVar()
     voices_var = tk.BooleanVar(value=True)
-    status_var = tk.StringVar(value="Select your You and Me and Her PC folder (containing pac/script.npk, cg.npk, sound.npk, voice.npk).")
+    status_var = tk.StringVar(value="Select your You and Me and Her PC folder (containing script.npk, cg.npk, sound.npk, voice.npk).")
     game_msg_var = tk.StringVar(value="")
     out_msg_var = tk.StringVar(value="")
 
-    tk.Label(body, text="1. PC Game Folder (where pac/*.ypf live)",
+    tk.Label(body, text="1. PC Game Folder (where *.npk live)",
              font=("Segoe UI", 10, "bold"), fg=TEXT, bg=BG).pack(anchor="w")
     r1 = tk.Frame(body, bg=BG)
     r1.pack(fill="x", pady=(3, 1))
@@ -370,7 +411,7 @@ def launch_gui() -> int:
               command=lambda: _pick_out()).pack(side="left", padx=(6, 0))
     tk.Label(body, textvariable=out_msg_var, font=("Segoe UI", 9), fg=MINT, bg=BG).pack(anchor="w", pady=(0, 8))
 
-    tk.Checkbutton(body, text="Include full voice acting (vo.ypf → voice.pak, ~716 MB)",
+    tk.Checkbutton(body, text="Include full voice acting (voice.npk → voice.pak, ~367 MB)",
                    variable=voices_var, bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
                    font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 8))
 
@@ -394,8 +435,8 @@ def launch_gui() -> int:
             return
         ok, missing, info = validate_game_dir(Path(raw))
         if ok:
-            extra = " + vo.ypf!" if info.get("vo.ypf") else "!"
-            game_msg_var.set(f"All required .ypf archives found{extra}")
+            extra = " + voice.npk!" if info.get("voice.npk") else " (no voice.npk)!"
+            game_msg_var.set(f"All required .npk archives found{extra}")
         else:
             game_msg_var.set("Missing: " + ", ".join(missing))
 
@@ -472,7 +513,7 @@ def launch_gui() -> int:
     btns = tk.Frame(body, bg=BG)
     btns.pack(fill="x")
     go_btn = tk.Button(btns, text="Convert & Prepare", bg=ACCENT, fg="#FFFFFF", relief="flat",
-                       activebackground="#4A8ED4", activeforeground="#FFFFFF",
+                       activebackground="#FF7AA2", activeforeground="#FFFFFF",
                        font=("Segoe UI", 10, "bold"), padx=16, pady=7)
     go_btn.pack(side="left")
     tk.Button(btns, text="Check Install", bg=PANEL, fg=TEXT, padx=12, pady=7, command=_show_check).pack(side="left", padx=(8, 0))

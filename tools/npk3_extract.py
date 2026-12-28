@@ -18,6 +18,11 @@ from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 try:
+    from compression import zstd as _stdlib_zstd  # Python 3.14+
+except Exception:
+    _stdlib_zstd = None
+
+try:
     import zstandard as _zstd  # type: ignore[import-not-found]
 except Exception:
     _zstd = None
@@ -109,10 +114,12 @@ class NpkArchive:
         unpadder = padding.PKCS7(128).unpadder()
         return unpadder.update(padded) + unpadder.finalize()
 
-    def _decompress(self, data: bytes) -> bytes:
+    def _decompress(self, data: bytes, expected_size: int = 0) -> bytes:
         if self.version == 3:
+            if _stdlib_zstd is not None:
+                return _stdlib_zstd.decompress(data)
             if self._zstd_dctx is not None:
-                return self._zstd_dctx.decompress(data)
+                return self._zstd_dctx.decompress(data, max_output_size=max(expected_size, 1024 * 1024))
             res = subprocess.run(["zstd", "-d", "-q", "-c"], input=data, capture_output=True, check=True)
             return res.stdout
         return zlib.decompress(data, -zlib.MAX_WBITS)
@@ -130,7 +137,7 @@ class NpkArchive:
             enc = self._fp.read(seg.aligned_size)
             chunk = self._decrypt(enc)
             if seg.is_compressed:
-                chunk = self._decompress(chunk)
+                chunk = self._decompress(chunk, seg.decompressed_size)
             out.extend(chunk)
         return bytes(out)
 
@@ -173,3 +180,29 @@ def detect_totono_key(script_npk_path: str | os.PathLike[str]) -> tuple[str, byt
         except Exception as exc:
             last_err = exc
     raise RuntimeError(f"Could not decrypt {script_npk_path} with known Totono NPK3 keys: {last_err}")
+
+
+def detect_muramasa_key(script_npk_path: str | os.PathLike[str]) -> tuple[str, bytes]:
+    """Return the matching (edition_name, aes_key) for a Muramasa script.npk."""
+    candidates = [
+        (
+            "JAST USA",
+            bytes(
+                [
+                    0x51, 0x83, 0x1A, 0x9E, 0x69, 0xEF, 0xA8, 0x5E,
+                    0xE6, 0xC5, 0x51, 0xC2, 0x08, 0xDB, 0x18, 0x04,
+                    0xB4, 0x37, 0x50, 0x23, 0x56, 0xAE, 0x1F, 0x5E,
+                    0x29, 0xB1, 0x28, 0x88, 0x40, 0x3E, 0x78, 0xA8,
+                ]
+            ),
+        ),
+    ]
+    last_err: Exception | None = None
+    for edition, key in candidates:
+        try:
+            with NpkArchive(script_npk_path, key) as arc:
+                if arc.entries:
+                    return edition, key
+        except Exception as exc:
+            last_err = exc
+    raise RuntimeError(f"Could not decrypt {script_npk_path} with known Muramasa NPK3 keys: {last_err}")

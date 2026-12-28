@@ -82,8 +82,10 @@ PY="${PYTHON:-python3}"
   --distpath "$SETUP_STAGE/dist" \
   --workpath "$SETUP_STAGE/build" \
   --specpath "$SETUP_STAGE" \
+  --paths "$ROOT/tools" \
   --collect-data certifi \
   --collect-all cryptography \
+  --collect-all zstandard \
   --add-data "$ROOT/tools/npk3_extract.py:." \
   --add-data "$ROOT/tools/sq_compile.py:." \
   --add-data "$ROOT/tools/build_totono_data.py:." \
