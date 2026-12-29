@@ -1,3 +1,12 @@
+## v0.3.13
+
+- **Performance optimization (`src/vn_engine.cpp`):** added early-return in `VnEngine::set_char()` when the same sprite is already active at the slot (eliminating redundant `IMG_Load()`, RGBA conversion, CPU pixel scans, and VRAM uploads) plus in-memory `s_bottom_pad_cache` per sprite stem.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.13`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.12
 
 - **Hard-break for long unbroken tokens (`SoftText::wrap_px`):** added UTF-8-safe character-level line breaking when a single token exceeds `max_w`.

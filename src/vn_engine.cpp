@@ -750,20 +750,46 @@ void VnEngine::set_char(const std::string &name, int x, int y, int order, bool a
     if (name.empty())
         return;
     const std::string key = lower_str(name);
+    const std::string slot_key = char_slot_key(key);
+    // Early-return when the exact same sprite is already active at this slot (eliminates redundant
+    // IMG_Load() + RGBA conversion + CPU pixel scan + VRAM upload on every X advance).
+    for (CharSlot &slot : chars_) {
+        if (slot.texture != nullptr && !slot.leaving && slot.file == key &&
+            char_slot_key(slot.file) == slot_key) {
+            const int eff_x = (x == 0 && slot.x != 0) ? slot.x : x;
+            const int eff_y = (y == 0 && slot.y != 0) ? slot.y : y;
+            if (slot.x == eff_x && slot.y == eff_y && slot.order == order)
+                return;
+            slot.x = eff_x;
+            slot.y = eff_y;
+            slot.order = order;
+            std::sort(chars_.begin(), chars_.end(),
+                      [](const CharSlot &a, const CharSlot &b) { return a.order < b.order; });
+            return;
+        }
+    }
+
     const std::string path = data_dir_ + "/char/" + key + ".png";
     SDL_Surface *surf = IMG_Load(path.c_str());
     if (surf == nullptr)
         return;
     SDL_Texture *tex = SDL_CreateTextureFromSurface(renderer_, surf);
     const int w = surf->w, h = surf->h;
-    const int bottom_pad = measure_surface_bottom_pad(surf);
+    static std::map<std::string, int> s_bottom_pad_cache;
+    int bottom_pad = 0;
+    const auto pad_it = s_bottom_pad_cache.find(key);
+    if (pad_it != s_bottom_pad_cache.end()) {
+        bottom_pad = pad_it->second;
+    } else {
+        bottom_pad = measure_surface_bottom_pad(surf);
+        s_bottom_pad_cache[key] = bottom_pad;
+    }
     SDL_FreeSurface(surf);
     if (tex == nullptr)
         return;
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
 
     const float fade_t = (allow_fade && textbox_prefs_.screen_effects && !skip_mode_) ? last_elapsed_ : -1.f;
-    const std::string slot_key = char_slot_key(key);
     for (CharSlot &slot : chars_) {
         if (char_slot_key(slot.file) == slot_key) {
             // Preserve existing stage position when an expression swap passes x=0 / y=0.
