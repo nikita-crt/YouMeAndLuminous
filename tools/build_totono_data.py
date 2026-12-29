@@ -351,12 +351,14 @@ def main() -> int:
                 if not norm.endswith(".png"):
                     continue
                 raw_stem = Path(norm).stem
-                if "/bg/" in norm:
+                if norm.startswith("media/cg/bg/") or (
+                    norm.startswith("media/cg/ef/") and raw_stem.startswith("efbg")
+                ) or "/bg/" in norm:
                     known_bgs.add(sq_compile.ascii_stem(raw_stem, is_char=False))
-                elif "/ev/" in norm or "/cg/" in norm:
-                    known_cgs.add(sq_compile.ascii_stem(raw_stem, is_char=False))
                 elif "/st/" in norm or "/bu/" in norm:
                     known_sts.add(sq_compile.ascii_stem(raw_stem, is_char=True))
+                elif "/ev/" in norm:
+                    known_cgs.add(sq_compile.ascii_stem(raw_stem, is_char=False))
         target_scripts = args.out_scripts or (out / "scripts")
         target_scripts.mkdir(parents=True, exist_ok=True)
         print(f"Recompiling script.npk -> {target_scripts} ...")
