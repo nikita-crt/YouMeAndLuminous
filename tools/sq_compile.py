@@ -61,6 +61,7 @@ OP_ON_GLOBAL_FLAG = 19
 OP_IF = 20
 OP_JUMP = 21
 OP_FLASH = 22
+OP_TONE = 28
 OP_PHONE = 29
 OP_META_SET = 30
 OP_META_CLEAR = 31
@@ -792,15 +793,47 @@ def compile_scene(
                 ops.append((OP_ZOOM, [st.intern(str(from_pct)), st.intern(str(to_pct)), st.intern(str(ms))]))
             elif cname == "MoveCameraN2":
                 ops.append((OP_ZOOM, [st.intern("100"), st.intern("116"), st.intern("900")]))
-            elif cname in ("MetaSceneStart", "MetaSceneChange"):
+            elif cname == "GameFilterTes":
+                mode = str(args[0]) if args else ""
+                if mode == "StartIn":
+                    ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+                elif mode in ("DeleteIn", "DeleteOut", "DeleteZeroIn"):
+                    ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
+            elif cname == "RecoFilter":
+                ops.append((OP_TONE, [st.intern("sepia")]))
+            elif cname == "RecoFilterDelete":
+                ops.append((OP_TONE, [st.intern("")]))
+            elif cname == "MetaSceneStart":
                 ops.append((OP_FX, [st.intern("meta_loading"), st.intern("1300")]))
                 ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
-            elif cname == "MetaSceneEnd":
+            elif cname == "MetaSceneChange":
+                phase = str(args[0]) if args else ""
+                ms = 900
+                for a in args:
+                    if isinstance(a, (int, float)) and not isinstance(a, bool) and a >= 100:
+                        ms = min(2500, int(a))
+                        break
+                if phase == "Close":
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern(str(ms))]))
+                elif phase == "Open":
+                    ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
+            elif cname in ("MetaSceneChangeDelete", "MetaSceneEnd"):
                 ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
-            elif cname in ("WorldReCreateAccess", "WorldReCreateNoiz"):
-                ops.append((OP_FX, [st.intern("meta_loading"), st.intern("1300")]))
-                ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+            elif cname == "WorldReCreateAccess":
+                ms = 2000
+                for a in args:
+                    if isinstance(a, (int, float)) and not isinstance(a, bool) and a >= 200:
+                        ms = min(3000, int(a))
+                        break
+                ops.append((OP_FX, [st.intern("meta_loading"), st.intern(str(ms))]))
                 ops.append((OP_SHAKE, [st.intern("6"), st.intern("420")]))
+            elif cname == "WorldReCreateNoizSet":
+                ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+            elif cname == "WorldReCreateNoiz":
+                ops.append((OP_TRANSITION, [st.intern("noise"), st.intern("360")]))
+                ops.append((OP_SHAKE, [st.intern("4"), st.intern("280")]))
+            elif cname == "WorldReCreateNoizDelete":
+                ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
             elif cname == "Transition":
                 mask_str = ""
                 ms = 480

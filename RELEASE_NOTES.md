@@ -1,3 +1,16 @@
+## v0.3.1
+
+- Fixed **CRT / phone / meta-scene start and end timing** to match PC `script.npk` exactly:
+  - Removed the leftover hardcoded `sc_lo` triggers in `src/vn_vm.cpp` (`load_scenario`) that forced CRT and `Now Loading...` on for the entire duration of `a0113`, `e1165b`, etc.
+  - Mapped **`GameFilterTes(StartIn)` → `crt_on`** and **`DeleteIn`/`DeleteOut`/`DeleteZeroIn` → `crt_off`** (in `a0113`, the phone CRT filter now runs strictly from line 12 to line 19, matching PC).
+  - Mapped **`MetaSceneChange("Close")`** to a timed `meta_loading` card and **`MetaSceneChange("Open")` / `MetaSceneChangeDelete()` / `MetaSceneEnd()`** to **`crt_off`**.
+  - Separated **`WorldReCreateAccess`** (timed `Now Loading...` card + shake, no stuck CRT), **`WorldReCreateNoizSet` / `WorldReCreateNoizDelete`** (exact CRT on/off bounds), and **`WorldReCreateNoiz`** (brief noise pulse + shake instead of spamming `Now Loading...`).
+  - Added **`RecoFilter` → `OP_TONE("sepia")`** and **`RecoFilterDelete` → `OP_TONE("")`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.0
 
 - Replaced hardcoded per-scene effect triggers with a unified, script-driven **`LRVN` screen effects architecture** compiled directly from Totono's real Squirrel `.nut` calls:
