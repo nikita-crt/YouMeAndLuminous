@@ -64,6 +64,31 @@ OP_FLASH = 22
 OP_PHONE = 29
 OP_META_SET = 30
 OP_META_CLEAR = 31
+OP_SHAKE = 32
+OP_ZOOM = 33
+OP_FX = 34
+OP_TRANSITION = 35
+
+
+def _transition_kind_from_mask(mask_name: str) -> str:
+    m = mask_name.lower()
+    if "eye" in m:
+        return "eyelid"
+    if "circle" in m:
+        return "circle"
+    if "mosaic" in m:
+        return "mosaic"
+    if "noiz" in m or "noise" in m:
+        return "noise"
+    if "slide" in m:
+        if "up" in m or "_u" in m:
+            return "slide_u"
+        if "down" in m or "_d" in m:
+            return "slide_d"
+        if "left" in m or "_l" in m:
+            return "slide_l"
+        return "slide_r"
+    return "noise"
 
 # Verified real SET transitions from Squirrel 3.0 bytecode disassembly of Totono's script.npk:
 #   - 0_boot_start:StartBoot computes: saveload_lock = (!complete && c_route && !about_save)
@@ -746,6 +771,49 @@ def compile_scene(
                 raw_owner = str(args[0]) if args else ""
                 mode = "miyuki" if "美雪" in raw_owner else "aoi"
                 ops.append((OP_PHONE, [st.intern(mode)]))
+            elif cname == "Shake":
+                nums = [int(a) for a in args if isinstance(a, (int, float)) and not isinstance(a, bool)]
+                amp = 6
+                ms = 420
+                if nums:
+                    amp = max(2, min(14, abs(nums[0]) // 2 if abs(nums[0]) > 14 else max(3, abs(nums[0]))))
+                if len(nums) >= 2 and nums[1] >= 50:
+                    ms = min(2500, nums[1])
+                ops.append((OP_SHAKE, [st.intern(str(amp)), st.intern(str(ms))]))
+            elif cname == "Scale":
+                nums = [int(a) for a in args if isinstance(a, (int, float)) and not isinstance(a, bool)]
+                ms = 700
+                to_pct = 112
+                if len(nums) >= 1 and 50 <= nums[0] <= 2000:
+                    ms = nums[0]
+                if len(nums) >= 2 and 50 <= nums[1] <= 300:
+                    to_pct = nums[1]
+                from_pct = 100 if to_pct >= 100 else 118
+                ops.append((OP_ZOOM, [st.intern(str(from_pct)), st.intern(str(to_pct)), st.intern(str(ms))]))
+            elif cname == "MoveCameraN2":
+                ops.append((OP_ZOOM, [st.intern("100"), st.intern("116"), st.intern("900")]))
+            elif cname in ("MetaSceneStart", "MetaSceneChange"):
+                ops.append((OP_FX, [st.intern("meta_loading"), st.intern("1300")]))
+                ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+            elif cname == "MetaSceneEnd":
+                ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
+            elif cname in ("WorldReCreateAccess", "WorldReCreateNoiz"):
+                ops.append((OP_FX, [st.intern("meta_loading"), st.intern("1300")]))
+                ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+                ops.append((OP_SHAKE, [st.intern("6"), st.intern("420")]))
+            elif cname == "Transition":
+                mask_str = ""
+                ms = 480
+                for a in args:
+                    if isinstance(a, str) and ("cg/" in a.lower() or "slide" in a.lower() or "noiz" in a.lower() or "mosaic" in a.lower() or "circle" in a.lower() or "eye" in a.lower()):
+                        mask_str = a
+                        break
+                for a in args:
+                    if isinstance(a, (int, float)) and not isinstance(a, bool) and 80 <= a <= 4000:
+                        ms = int(a)
+                        break
+                kind = _transition_kind_from_mask(mask_str)
+                ops.append((OP_TRANSITION, [st.intern(kind), st.intern(str(ms))]))
             elif cname in ("CreateVoice", "SetVoice", "CreateVOICESE"):
                 for a in args:
                     if isinstance(a, str):

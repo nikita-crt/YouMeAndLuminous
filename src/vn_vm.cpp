@@ -50,6 +50,10 @@ enum Opcode : std::uint8_t {
     OP_PHONE = 29,
     OP_META_SET = 30,
     OP_META_CLEAR = 31,
+    OP_SHAKE = 32,
+    OP_ZOOM = 33,
+    OP_FX = 34,
+    OP_TRANSITION = 35,
 };
 
 std::string lower_str(std::string s) {
@@ -419,6 +423,51 @@ void VnEngine::run_until_pause() {
         case OP_META_CLEAR:
             if (!ins.args.empty()) {
                 meta_.clear_flag(str(ins.args[0]));
+            }
+            break;
+        case OP_SHAKE:
+            if (textbox_prefs_.screen_effects) {
+                const int amp = ins.args.empty() ? 5 : std::atoi(str(ins.args[0]).c_str());
+                const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 380;
+                shake_amp_ = std::max(1, std::min(amp, 16));
+                shake_start_ = last_elapsed_;
+                shake_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f);
+            }
+            break;
+        case OP_ZOOM:
+            if (textbox_prefs_.screen_effects && ins.args.size() >= 2) {
+                const float z0 = std::max(50, std::atoi(str(ins.args[0]).c_str())) / 100.f;
+                const float z1 = std::max(50, std::atoi(str(ins.args[1]).c_str())) / 100.f;
+                const int ms = ins.args.size() >= 3 ? std::atoi(str(ins.args[2]).c_str()) : 750;
+                cam_zoom_from_ = z0;
+                cam_zoom_to_ = z1;
+                cam_zoom_start_ = last_elapsed_;
+                cam_zoom_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f);
+            }
+            break;
+        case OP_FX:
+            if (textbox_prefs_.screen_effects && !ins.args.empty()) {
+                const std::string fx = str(ins.args[0]);
+                const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 0;
+                if (fx == "meta_loading") {
+                    loading_active_ = true;
+                    loading_start_ = last_elapsed_;
+                    loading_dur_ = std::max(0.2f, static_cast<float>(ms > 0 ? ms : 1300) / 1000.f);
+                } else if (fx == "crt_on") {
+                    tone_type_ = "crt";
+                } else if (fx == "crt_off") {
+                    if (tone_type_ == "crt")
+                        tone_type_.clear();
+                }
+            }
+            break;
+        case OP_TRANSITION:
+            if (textbox_prefs_.screen_effects) {
+                trans_kind_ = ins.args.empty() ? "noise" : str(ins.args[0]);
+                const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 450;
+                trans_active_ = true;
+                trans_start_ = last_elapsed_;
+                trans_dur_ = std::max(0.12f, static_cast<float>(ms) / 1000.f);
             }
             break;
         default:

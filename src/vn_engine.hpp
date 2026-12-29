@@ -387,6 +387,10 @@ class VnEngine {
     float loading_start_{-1.f};
     float loading_dur_{1.35f};
     bool loading_active_{};
+    bool trans_active_{};
+    std::string trans_kind_;
+    float trans_start_{-1.f};
+    float trans_dur_{0.45f};
 
     // Playback timers & HUD toast
     float last_elapsed_{};

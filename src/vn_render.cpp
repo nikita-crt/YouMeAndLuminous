@@ -767,6 +767,63 @@ void VnEngine::render(float elapsed, bool paused) {
         }
     }
 
+    // Unified mask-wipe transitions (OP_TRANSITION — zero extra RAM/shaders, 60fps on PSP)
+    if (trans_active_) {
+        if (!textbox_prefs_.screen_effects) {
+            trans_active_ = false;
+        } else {
+            if (trans_start_ < 0.f)
+                trans_start_ = elapsed;
+            const float tt = (elapsed - trans_start_) / std::max(0.12f, trans_dur_);
+            if (tt >= 1.0f) {
+                trans_active_ = false;
+            } else {
+                const float inv = 1.0f - std::max(0.f, std::min(1.f, tt));
+                const float ease = inv * inv;
+                if (trans_kind_ == "eyelid") {
+                    const int lid_h = static_cast<int>((kScreenH / 2 + 2) * ease);
+                    fill(renderer_, 0, 0, kScreenW, lid_h, 0, 0, 0, 255);
+                    fill(renderer_, 0, kScreenH - lid_h, kScreenW, lid_h, 0, 0, 0, 255);
+                } else if (trans_kind_ == "circle") {
+                    const int mx = static_cast<int>((kScreenW / 2) * ease);
+                    const int my = static_cast<int>((kScreenH / 2) * ease);
+                    fill(renderer_, 0, 0, mx, kScreenH, 0, 0, 0, 255);
+                    fill(renderer_, kScreenW - mx, 0, mx, kScreenH, 0, 0, 0, 255);
+                    fill(renderer_, 0, 0, kScreenW, my, 0, 0, 0, 255);
+                    fill(renderer_, 0, kScreenH - my, kScreenW, my, 0, 0, 0, 255);
+                } else if (trans_kind_ == "noise") {
+                    std::uint32_t sd = 0x51F73Au ^ (static_cast<std::uint32_t>(elapsed * 30.f) * 2654435761u);
+                    const std::uint8_t a = static_cast<std::uint8_t>(ease * 225.f);
+                    for (int i = 0; i < 20; ++i) {
+                        sd ^= sd << 13; sd ^= sd >> 17; sd ^= sd << 5;
+                        const int ry = static_cast<int>(sd % kScreenH);
+                        const int rh = 3 + static_cast<int>((sd >> 9) % 10);
+                        fill(renderer_, 0, ry, kScreenW, rh, (i & 1) ? 210 : 12, (i & 1) ? 225 : 14,
+                             (i & 1) ? 235 : 18, a);
+                    }
+                    fill(renderer_, 0, 0, kScreenW, kScreenH, 8, 12, 16, static_cast<std::uint8_t>(ease * 120.f));
+                } else if (trans_kind_ == "mosaic") {
+                    const int step = 16;
+                    const std::uint8_t a = static_cast<std::uint8_t>(ease * 235.f);
+                    for (int my = 0; my < kScreenH; my += step) {
+                        for (int mx = 0; mx < kScreenW; mx += step) {
+                            if ((((mx / step) + (my / step)) & 1) == 0 || ease > 0.5f)
+                                fill(renderer_, mx, my, step, step, 0, 0, 0, a);
+                        }
+                    }
+                } else if (trans_kind_ == "slide_u" || trans_kind_ == "slide_d") {
+                    const int sh = static_cast<int>(kScreenH * ease);
+                    fill(renderer_, 0, (trans_kind_ == "slide_d") ? 0 : (kScreenH - sh), kScreenW, sh, 0, 0,
+                         0, 245);
+                } else {
+                    const int sw = static_cast<int>(kScreenW * ease);
+                    fill(renderer_, (trans_kind_ == "slide_r") ? 0 : (kScreenW - sw), 0, sw, kScreenH, 0, 0,
+                         0, 245);
+                }
+            }
+        }
+    }
+
     // Native "Now Loading..." glitch tile transition card (Totono phone-video cue)
     if (loading_active_) {
         if (!textbox_prefs_.screen_effects) {

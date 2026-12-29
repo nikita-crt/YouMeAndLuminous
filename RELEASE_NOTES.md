@@ -1,3 +1,16 @@
+## v0.3.0
+
+- Replaced hardcoded per-scene effect triggers with a unified, script-driven **`LRVN` screen effects architecture** compiled directly from Totono's real Squirrel `.nut` calls:
+  - Added **`OP_SHAKE` (`32`)** driven by `Shake` calls across all story scripts.
+  - Added **`OP_ZOOM` (`33`)** driven by `Scale` and `MoveCameraN2` calls.
+  - Added **`OP_FX` (`34`)** driven by `MetaSceneStart`, `MetaSceneChange`, `MetaSceneEnd`, `WorldReCreateAccess`, and `WorldReCreateNoiz` (`meta_loading` card, `crt_on` / `crt_off` overlay).
+  - Added **`OP_TRANSITION` (`35`)** driven by `Transition` calls and `cg/data/*.png` masks (`eyelid`, `circle`, `noise`, `mosaic`, `slide_u`/`slide_d`/`slide_l`/`slide_r`).
+- All new opcodes respect the **Screen Effects** toggle in Settings and run with zero extra RAM allocations on PSP.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.29
 
 - Fixed **Totono**'s `Now Loading...` glitch card, **CRT scanline overlay**, **screen shake**, and **camera zoom** triggers against the real `script.npk` scenario list:
