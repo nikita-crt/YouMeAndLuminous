@@ -43,6 +43,41 @@ def resize_bg(raw: bytes, dst: Path) -> bool:
         return False
 
 
+def build_fx_crt(raw: bytes, dst: Path) -> bool:
+    """Convert PC OVERLAY (neutral-128) CRT filter texture into a 480x272 RGBA blend overlay."""
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            rgb = im.convert("RGB")
+            if rgb.size != (PSP_W, PSP_H):
+                rgb = rgb.resize((PSP_W, PSP_H), Image.Resampling.BILINEAR)
+            src = rgb.tobytes()
+            out = bytearray(PSP_W * PSP_H * 4)
+            j = 0
+            for i in range(0, len(src), 3):
+                r, g, b = src[i], src[i + 1], src[i + 2]
+                lum = (r * 77 + g * 150 + b * 29) >> 8
+                if lum < 128:
+                    # Dark scanlines / aperture shadow / CRT corner vignette
+                    a = min(210, int((128 - lum) * 1.35))
+                    out[j] = 4
+                    out[j + 1] = 12
+                    out[j + 2] = 18
+                    out[j + 3] = a
+                else:
+                    # Bright RGB phosphor grille glow
+                    a = min(96, int((lum - 128) * 0.65))
+                    out[j] = r
+                    out[j + 1] = g
+                    out[j + 2] = b
+                    out[j + 3] = a
+                j += 4
+            rgba = Image.frombytes("RGBA", (PSP_W, PSP_H), bytes(out))
+            rgba.save(dst, format="PNG", optimize=False)
+        return True
+    except Exception:
+        return False
+
+
 def resize_char(raw: bytes, dst: Path) -> bool:
     try:
         with Image.open(io.BytesIO(raw)) as im:
@@ -171,11 +206,19 @@ def build_images(
     with npk3_extract.NpkArchive(cg_npk, key) as arc:
         bg_jobs: List[Tuple[npk3_extract.NpkEntry, Path]] = []
         st_jobs: List[Tuple[npk3_extract.NpkEntry, Path]] = []
+        fx_crt_ent: Optional[npk3_extract.NpkEntry] = None
+        fx_load_ent: Optional[npk3_extract.NpkEntry] = None
         for ent in arc.entries:
             norm = ent.path.lower()
             if not norm.endswith((".png", ".jpg")):
                 continue
             raw_stem = Path(norm).stem.lower()
+            if norm == "media/cg/ef/efgaゲーム画面ロード.png":
+                fx_load_ent = ent
+                continue
+            if norm == "media/cg/ef/effiテレビ画面用効果フィルター.png":
+                fx_crt_ent = ent
+                continue
             if norm.startswith("media/cg/bg/") or (
                 norm.startswith("media/cg/ef/") and raw_stem.startswith("efbg")
             ):
@@ -226,6 +269,10 @@ def build_images(
         print(f"Converting {len(bg_jobs)} BGs/CGs and {len(st_jobs)} sprites ({workers} threads)...")
         _run_batched(bg_jobs, resize_bg)
         _run_batched(st_jobs, resize_char)
+        if fx_load_ent is not None and not (out_bg / "fx_loading.png").exists():
+            resize_bg(arc.read(fx_load_ent), out_bg / "fx_loading.png")
+        if fx_crt_ent is not None and not (out_bg / "fx_crt.png").exists():
+            build_fx_crt(arc.read(fx_crt_ent), out_bg / "fx_crt.png")
 
     return known_bgs, known_cgs, known_sts
 
@@ -342,25 +389,39 @@ def main() -> int:
                 elif norm.startswith("media/sound/se/"):
                     known_se.add(astem)
         known_voices = scan_voices(args.game_dir / "voice.npk", key)
+        target_scripts = args.out_scripts or (out / "scripts")
+        target_scripts.mkdir(parents=True, exist_ok=True)
+        target_bg = target_scripts.parent / "bg"
         known_bgs: set[str] = set()
         known_cgs: set[str] = set()
         known_sts: set[str] = set()
+        fx_load_ent: Optional[npk3_extract.NpkEntry] = None
+        fx_crt_ent: Optional[npk3_extract.NpkEntry] = None
         with npk3_extract.NpkArchive(args.game_dir / "cg.npk", key) as arc:
             for ent in arc.entries:
                 norm = ent.path.lower().replace("\\", "/")
-                if not norm.endswith(".png"):
+                if not norm.endswith((".png", ".jpg")):
+                    continue
+                if norm == "media/cg/ef/efgaゲーム画面ロード.png":
+                    fx_load_ent = ent
+                    continue
+                if norm == "media/cg/ef/effiテレビ画面用効果フィルター.png":
+                    fx_crt_ent = ent
                     continue
                 raw_stem = Path(norm).stem
                 if norm.startswith("media/cg/bg/") or (
                     norm.startswith("media/cg/ef/") and raw_stem.startswith("efbg")
                 ) or "/bg/" in norm:
                     known_bgs.add(sq_compile.ascii_stem(raw_stem, is_char=False))
-                elif "/st/" in norm or "/bu/" in norm:
+                elif "/st/" in norm or "/bu/" in norm or "/fu/" in norm:
                     known_sts.add(sq_compile.ascii_stem(raw_stem, is_char=True))
                 elif "/ev/" in norm:
                     known_cgs.add(sq_compile.ascii_stem(raw_stem, is_char=False))
-        target_scripts = args.out_scripts or (out / "scripts")
-        target_scripts.mkdir(parents=True, exist_ok=True)
+            if target_bg.is_dir():
+                if fx_load_ent is not None and not (target_bg / "fx_loading.png").exists():
+                    resize_bg(arc.read(fx_load_ent), target_bg / "fx_loading.png")
+                if fx_crt_ent is not None and not (target_bg / "fx_crt.png").exists():
+                    build_fx_crt(arc.read(fx_crt_ent), target_bg / "fx_crt.png")
         print(f"Recompiling script.npk -> {target_scripts} ...")
         totals = build_scripts(
             args.game_dir / "script.npk", key, target_scripts,

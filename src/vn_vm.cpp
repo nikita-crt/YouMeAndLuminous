@@ -200,6 +200,11 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
     tone_type_.clear();
     crt_active_ = false;
     retro_box_active_ = false;
+    glitch_active_ = false;
+    veil_from_a_ = veil_to_a_ = veil_cur_a_ = 0.f;
+    veil_start_ = -1.f;
+    veil_animating_ = false;
+    nega_flash_active_ = false;
     if (start_pc == 0) {
         clear_char_textures();
         clear_prev_bg();
@@ -401,9 +406,14 @@ void VnEngine::run_until_pause() {
             if (textbox_prefs_.screen_effects) {
                 const int amp = ins.args.empty() ? 5 : std::atoi(str(ins.args[0]).c_str());
                 const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 380;
-                shake_amp_ = std::max(1, std::min(amp, 16));
-                shake_start_ = last_elapsed_;
-                shake_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f);
+                if (amp <= 0 || ms <= 0) {
+                    shake_amp_ = 0;
+                    shake_start_ = -1.f;
+                } else {
+                    shake_amp_ = std::max(1, std::min(amp, 16));
+                    shake_start_ = -1.f;
+                    shake_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f);
+                }
             }
             break;
         case OP_ZOOM:
@@ -412,10 +422,16 @@ void VnEngine::run_until_pause() {
                 const float z0 = (raw_z0 <= 0) ? cam_zoom_to_ : (std::max(50, raw_z0) / 100.f);
                 const float z1 = std::max(50, std::atoi(str(ins.args[1]).c_str())) / 100.f;
                 const int ms = ins.args.size() >= 3 ? std::atoi(str(ins.args[2]).c_str()) : 750;
-                cam_zoom_from_ = z0;
-                cam_zoom_to_ = z1;
-                cam_zoom_start_ = last_elapsed_;
-                cam_zoom_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f);
+                if (ms <= 0) {
+                    cam_zoom_from_ = cam_zoom_to_ = z1;
+                    cam_zoom_start_ = -1.f;
+                } else {
+                    cam_zoom_from_ = z0;
+                    cam_zoom_to_ = z1;
+                    cam_zoom_start_ = 0.f; // Starts smoothly on next rendered frame
+                    cam_zoom_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f *
+                                                        effects_speed_mul(textbox_prefs_.effects_speed));
+                }
             }
             break;
         case OP_FX:
@@ -424,8 +440,9 @@ void VnEngine::run_until_pause() {
                 const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 0;
                 if (fx == "meta_loading") {
                     loading_active_ = true;
-                    loading_start_ = last_elapsed_;
-                    loading_dur_ = std::max(0.2f, static_cast<float>(ms > 0 ? ms : 1300) / 1000.f);
+                    loading_start_ = -1.f;
+                    loading_dur_ = std::max(0.20f, static_cast<float>(ms > 0 ? ms : 950) / 1000.f *
+                                                       effects_speed_mul(textbox_prefs_.effects_speed));
                 } else if (fx == "crt_on") {
                     crt_active_ = true;
                 } else if (fx == "crt_off") {
@@ -434,6 +451,50 @@ void VnEngine::run_until_pause() {
                     retro_box_active_ = true;
                 } else if (fx == "retro_off") {
                     retro_box_active_ = false;
+                } else if (fx == "glitch_on") {
+                    glitch_active_ = true;
+                } else if (fx == "glitch_off") {
+                    glitch_active_ = false;
+                } else if (fx == "nega_flash") {
+                    nega_flash_active_ = true;
+                    nega_flash_start_ = -1.f;
+                    nega_flash_dur_ = std::max(0.2f, static_cast<float>(ms > 0 ? ms : 580) / 1000.f);
+                } else if (fx == "veil_black" || fx == "veil_white" || fx == "veil_red") {
+                    if (fx == "veil_white")
+                        veil_color_ = {255, 255, 255, 255};
+                    else if (fx == "veil_red")
+                        veil_color_ = {168, 16, 22, 255};
+                    else
+                        veil_color_ = {0, 0, 0, 255};
+                    if (ms <= 0) {
+                        veil_from_a_ = veil_to_a_ = veil_cur_a_ = 255.f;
+                        veil_start_ = -1.f;
+                        veil_animating_ = false;
+                    } else {
+                        veil_from_a_ = veil_cur_a_;
+                        veil_to_a_ = 255.f;
+                        veil_start_ = -1.f;
+                        veil_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f *
+                                                        effects_speed_mul(textbox_prefs_.effects_speed));
+                        veil_animating_ = true;
+                    }
+                } else if (fx == "veil_clear") {
+                    // If veil_black/white was queued in the same beat before a frame rendered,
+                    // start clearing from its target alpha (255) so the fade-in actually plays!
+                    const float start_a = (veil_to_a_ > veil_cur_a_) ? veil_to_a_ : veil_cur_a_;
+                    if (ms <= 0 || start_a <= 1.f) {
+                        veil_from_a_ = veil_to_a_ = veil_cur_a_ = 0.f;
+                        veil_start_ = -1.f;
+                        veil_animating_ = false;
+                    } else {
+                        veil_from_a_ = start_a;
+                        veil_cur_a_ = start_a;
+                        veil_to_a_ = 0.f;
+                        veil_start_ = -1.f;
+                        veil_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f *
+                                                        effects_speed_mul(textbox_prefs_.effects_speed));
+                        veil_animating_ = true;
+                    }
                 }
             }
             break;
@@ -442,8 +503,10 @@ void VnEngine::run_until_pause() {
                 trans_kind_ = ins.args.empty() ? "noise" : str(ins.args[0]);
                 const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 450;
                 trans_active_ = true;
-                trans_start_ = last_elapsed_;
-                trans_dur_ = std::max(0.12f, static_cast<float>(ms) / 1000.f);
+                // Keep -1.f so if loading_active_ is also queued on this beat, transition chains AFTER it!
+                trans_start_ = -1.f;
+                trans_dur_ = std::max(0.12f, static_cast<float>(ms) / 1000.f *
+                                                 effects_speed_mul(textbox_prefs_.effects_speed));
             }
             break;
         default:
@@ -612,6 +675,12 @@ void VnEngine::advance() {
     }
     if (ended_) {
         step_scenario(1);
+        return;
+    }
+    if (loading_active_ || trans_active_) {
+        // Clicking X during a loading card or wipe finishes it immediately instead of skipping unread dialogue.
+        loading_active_ = false;
+        trans_active_ = false;
         return;
     }
     if (waiting_ && !line_fully_shown_) {

@@ -76,6 +76,9 @@ struct RollbackSnapshot {
     std::string tone_type;
     bool crt_active{};
     bool retro_box_active{};
+    bool glitch_active{};
+    SDL_Color veil_color{0, 0, 0, 255};
+    std::uint8_t veil_alpha{0};
     std::set<int> flags;
     std::vector<SnapshotChar> chars;
 };
@@ -293,6 +296,8 @@ class VnEngine {
     void ensure_cg_index();
     void clear_char_textures();
     void clear_prev_bg();
+    void clear_fx_textures();
+    void ensure_fx_textures();
     void load_bg_into_slot(SDL_Texture *&tex, int &tw, int &th, const std::string &key);
 
     void save_global_data() const;
@@ -382,6 +387,26 @@ class VnEngine {
     std::string tone_type_;
     bool crt_active_{};
     bool retro_box_active_{};
+    bool glitch_active_{};
+
+    // Persistent screen veil (CreateColorSP/EX + Fade + FadeDelete blackout/whiteout lifecycle)
+    SDL_Color veil_color_{0, 0, 0, 255};
+    float veil_from_a_{0.f};
+    float veil_to_a_{0.f};
+    float veil_cur_a_{0.f};
+    float veil_start_{-1.f};
+    float veil_dur_{0.4f};
+    bool veil_animating_{};
+
+    // WorldReCreateAccess negative shock pulse
+    float nega_flash_start_{-1.f};
+    float nega_flash_dur_{0.55f};
+    bool nega_flash_active_{};
+
+    // Lazily cached PC FX textures extracted by build_totono_data.py (data/bg/fx_loading.png & fx_crt.png)
+    SDL_Texture *fx_loading_tex_{};
+    SDL_Texture *fx_crt_tex_{};
+    bool fx_textures_tried_{};
 
     // Flash & Totono loading/glitch/CRT transition effects
     SDL_Color flash_color_{255, 255, 255, 255};

@@ -1,3 +1,20 @@
+## v0.3.15
+
+- **Full Squirrel `.nut` FX & Screen-Effect Parity Overhaul (`tools/sq_compile.py`, `tools/build_totono_data.py`, `src/vn_vm.cpp`, `src/vn_engine.cpp`, `src/vn_render.cpp`):**
+  - **Fixed `Scale` permille parsing (`240` calls):** Nitroplus passes scale in permille (`1000=100%`, `1500=150%`, `2000=200%`), supports instant `ms=0` cuts and slow multi-second zoom-outs, and boosts `_l` (`2048×1152`) 2× close-up layers coherently.
+  - **Fixed `Move` & `set_camera()` double-division bug (`245` calls):** removed the inherited `/ 16` and `/ 20` division in `set_camera()` that crushed pans to `0–1 px`, expanded `Move` beyond `背景`/`BG` to all visual CG/effect layers (`絵専*`, `絵演*`, `絵板*`, `絵赤*`, `絵向日*`), added dynamic overscan math so zero black edges ever appear, and scaled character sprites cohesively with `cam_zoom`.
+  - **Fixed `Shake` (`56` calls) & added `BGPlainShake` (`13` calls):** fixed swapped `(ms, amp)` arguments and properly stopped active shakes when `ms==0` or `amp==0`.
+  - **Real overlay layer stack + `FadeDelete`/`Delete` restoration:** deleting overlay CGs/effects (`絵背景` sunset sky in `a0111`, `絵演効果` phone in `a0112`, `絵専*` Aoi CRT vision in `a0113`, `_l` zoom layers) cleanly pops back to the underlying layer / base BG and zooms back out to `100%`.
+  - **Persistent screen veil (`CreateColorSP*` vs `CreateColorEX*` + `Fade` + `FadeDelete`):** distinguishes opaque `SP` vs transparent `EX` color layers so blackouts and dazzling whiteouts hold and fade out cleanly without turning into brief flashes.
+  - **Authentic `GameFilterTes` (all 8 modes) + real PC `fx_loading.png` & `fx_crt.png` extraction:** `build_totono_data.py` (including `--scripts-only` / LuminousHub `Rebuild Scripts`) converts `efgaゲーム画面ロード.png` and `effiテレビ画面用効果フィルター.png` (neutral-128 `OVERLAY` pre-baked into 480×272 RGBA) at install/rebuild time, and `render()` chains `"Now Loading..."` → progressive 1-draw-call `mosaic` dissolve → active CRT overlay seamlessly.
+  - **Input polish:** pressing `X` during active `"Now Loading..."` or transition wipes finishes the transition cleanly without skipping unread dialogue; polished `render_phone()` `"100%"` battery badge alignment.
+  - **GPU-cached 1-draw-call PSP transitions:** replaced `510`-rect mosaic loop with a cached `30×17` progressive threshold dissolve texture (`1` draw call), added cached `60×34` smooth `circle` iris (`1` draw call), `eyelid_close`/`eyelid_open` CRT phosphor curtains (`MetaScene*`), feathered `slide_*` wipes (`slide_01..04`), `WorldReCreateAccess` `nega_flash`, `WorldReCreateAct*` / `glitch_on`, `DrawDelete`, `EyeCatchIn`, `ClearFadeAll`, `CreateCameraEX`, `SetTone`, and `FadeFFR2`/`3`.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.15`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.14
 
 - **PSP GPU draw-call optimization (`src/vn_render.cpp`):**

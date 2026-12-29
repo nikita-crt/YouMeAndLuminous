@@ -429,6 +429,7 @@ VnEngine::~VnEngine() {
     save_read_hashes();
     stop_audio();
     clear_prev_bg();
+    clear_fx_textures();
     if (bg_texture_ != nullptr)
         SDL_DestroyTexture(bg_texture_);
     clear_char_textures();
@@ -528,6 +529,9 @@ void VnEngine::capture_rollback() {
     snap.tone_type = tone_type_;
     snap.crt_active = crt_active_;
     snap.retro_box_active = retro_box_active_;
+    snap.glitch_active = glitch_active_;
+    snap.veil_color = veil_color_;
+    snap.veil_alpha = static_cast<std::uint8_t>(std::max(0.f, std::min(255.f, veil_to_a_)));
     snap.flags = flags_;
     for (const CharSlot &c : chars_) {
         if (!c.leaving)
@@ -552,6 +556,11 @@ bool VnEngine::restore_snapshot(const RollbackSnapshot &snap) {
     tone_type_ = snap.tone_type;
     crt_active_ = snap.crt_active;
     retro_box_active_ = snap.retro_box_active;
+    glitch_active_ = snap.glitch_active;
+    veil_color_ = snap.veil_color;
+    veil_from_a_ = veil_to_a_ = veil_cur_a_ = static_cast<float>(snap.veil_alpha);
+    veil_start_ = -1.f;
+    veil_animating_ = false;
     if (!snap.bg_name.empty())
         set_bg(snap.bg_name, false);
     clear_char_textures();
@@ -606,11 +615,42 @@ void VnEngine::clear_prev_bg() {
     bg_fade_active_ = false;
 }
 
+void VnEngine::clear_fx_textures() {
+    if (fx_loading_tex_ != nullptr) {
+        SDL_DestroyTexture(fx_loading_tex_);
+        fx_loading_tex_ = nullptr;
+    }
+    if (fx_crt_tex_ != nullptr) {
+        SDL_DestroyTexture(fx_crt_tex_);
+        fx_crt_tex_ = nullptr;
+    }
+    fx_textures_tried_ = false;
+}
+
+void VnEngine::ensure_fx_textures() {
+    if (fx_textures_tried_ || vram_released_ || renderer_ == nullptr)
+        return;
+    fx_textures_tried_ = true;
+    auto load_tex = [&](const std::string &rel) -> SDL_Texture * {
+        SDL_Surface *s = IMG_Load((data_dir_ + rel).c_str());
+        if (s == nullptr)
+            return nullptr;
+        SDL_Texture *t = SDL_CreateTextureFromSurface(renderer_, s);
+        SDL_FreeSurface(s);
+        if (t != nullptr)
+            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        return t;
+    };
+    fx_loading_tex_ = load_tex("/bg/fx_loading.png");
+    fx_crt_tex_ = load_tex("/bg/fx_crt.png");
+}
+
 void VnEngine::release_vram() {
     if (vram_released_)
         return;
     vram_released_ = true;
     clear_prev_bg();
+    clear_fx_textures();
     if (bg_texture_ != nullptr) {
         SDL_DestroyTexture(bg_texture_);
         bg_texture_ = nullptr;
@@ -835,14 +875,23 @@ void VnEngine::move_char(const std::string &id, int mx, int my, int time_ms, boo
 }
 
 void VnEngine::set_camera(int x, int y, int time_ms) {
+    // Direct PSP pixel offset (clamped safely; render() guarantees dynamic overscan so zero black edges ever appear).
+    const int tx = std::max(-96, std::min(96, x));
+    const int ty = std::max(-64, std::min(64, y));
+    if (time_ms <= 0) {
+        cam_from_x_ = cam_to_x_ = tx;
+        cam_from_y_ = cam_to_y_ = ty;
+        cam_start_ = -1.f;
+        return;
+    }
     cam_from_x_ = cam_to_x_;
     cam_from_y_ = cam_to_y_;
-    // Clamp subtle pan so edges never leave awkward gaps on 480x272.
-    cam_to_x_ = std::max(-16, std::min(16, x / 16));
-    cam_to_y_ = std::max(-10, std::min(10, y / 20));
-    cam_start_ = last_elapsed_;
-    cam_dur_ = std::max(0.2f, static_cast<float>(time_ms) / 1000.f *
-                                  effects_speed_mul(textbox_prefs_.effects_speed));
+    cam_to_x_ = tx;
+    cam_to_y_ = ty;
+    cam_dur_ = std::max(0.12f, static_cast<float>(time_ms) / 1000.f *
+                                   effects_speed_mul(textbox_prefs_.effects_speed));
+    // Use sentinel -2.f to indicate pending smooth pan start on next render()
+    cam_start_ = -2.f;
 }
 
 void VnEngine::set_tone(const std::string &tone_type) {
@@ -951,6 +1000,11 @@ bool VnEngine::jump_to_cg(const std::string &cg_stem) {
     tone_type_.clear();
     crt_active_ = false;
     retro_box_active_ = false;
+    glitch_active_ = false;
+    veil_from_a_ = veil_to_a_ = veil_cur_a_ = 0.f;
+    veil_start_ = -1.f;
+    veil_animating_ = false;
+    nega_flash_active_ = false;
     cam_from_x_ = cam_from_y_ = cam_to_x_ = cam_to_y_ = 0;
     cam_start_ = -1.f;
     if (!load_scenario(it->second.first, 0, false))

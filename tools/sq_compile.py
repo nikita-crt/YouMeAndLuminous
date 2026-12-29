@@ -75,19 +75,19 @@ OP_TRANSITION = 35
 def _transition_kind_from_mask(mask_name: str) -> str:
     m = mask_name.lower()
     if "eye" in m:
-        return "eyelid"
+        return "eyelid_open"
     if "circle" in m:
         return "circle"
-    if "mosaic" in m:
+    if "mosaic" in m or "check" in m:
         return "mosaic"
     if "noiz" in m or "noise" in m:
         return "noise"
     if "slide" in m:
-        if "up" in m or "_u" in m:
+        if "up" in m or "_u" in m or "slide_04" in m:
             return "slide_u"
-        if "down" in m or "_d" in m:
+        if "down" in m or "_d" in m or "slide_03" in m:
             return "slide_d"
-        if "left" in m or "_l" in m:
+        if "left" in m or "_l" in m or "slide_02" in m:
             return "slide_l"
         return "slide_r"
     return "noise"
@@ -635,6 +635,12 @@ def compile_scene(
     current_voice = ""
     current_speaker = ""
     active_slots: dict[str, str] = {}
+    base_bg: str = ""
+    # Stack of active visual overlay textures: (layer_name, asset_stem, is_large_l)
+    overlay_layers: list[tuple[str, str, bool]] = []
+    # Tracked color veil layers: layer_name -> "black" | "white" | "red"
+    color_layers: dict[str, str] = {}
+    meta_next_bg: str = ""
     pending_choice_opts: list[str] = []
     emitted_choices: list[tuple[int, list[str]]] = []
 
@@ -647,10 +653,13 @@ def compile_scene(
                 return cand
         return t
 
-    def emit_bg_or_cg(raw_path: str) -> None:
+    def emit_bg_or_cg(raw_path: str, is_base: bool = False, layer_name: str = "", init_xy: tuple[int, int] | None = None) -> str:
+        nonlocal base_bg
         astem = ascii_stem(raw_path, is_char=False)
         if not astem:
-            return
+            return ""
+        low_p = raw_path.replace("\\", "/").lower()
+        is_large = ("/l/" in low_p) or low_p.endswith("_l.png") or low_p.endswith("_l.jpg") or low_p.endswith("_l")
         if astem in valid_cgs:
             active_slots.clear()
             ops.append((OP_CG, [st.intern(astem)]))
@@ -658,6 +667,71 @@ def compile_scene(
         elif astem in valid_bgs:
             ops.append((OP_CG, [st.intern(astem)]))
             stats["bgs"] += 1
+        else:
+            return ""
+        if is_base:
+            had_large = any(lg for _, _, lg in overlay_layers)
+            base_bg = astem
+            overlay_layers.clear()
+            if had_large:
+                ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern("0")]))
+                ops.append((OP_CAMERA, [st.intern("0"), st.intern("0"), st.intern("0")]))
+        elif layer_name:
+            overlay_layers[:] = [x for x in overlay_layers if x[0] != layer_name]
+            overlay_layers.append((layer_name, astem, is_large))
+            if is_large:
+                ops.append((OP_ZOOM, [st.intern("-1"), st.intern("145"), st.intern("0")]))
+                if init_xy is not None:
+                    dx = max(-64, min(64, int((init_xy[0] - 512) * 0.14)))
+                    dy = max(-42, min(42, int((init_xy[1] - 288) * 0.14)))
+                    ops.append((OP_CAMERA, [st.intern(str(dx)), st.intern(str(dy)), st.intern("0")]))
+            else:
+                ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern("0")]))
+                ops.append((OP_CAMERA, [st.intern("0"), st.intern("0"), st.intern("0")]))
+        return astem
+
+    def _pop_overlay_layers(target: str, fade_ms: int) -> None:
+        if not target or not overlay_layers:
+            return
+        if target.endswith("*"):
+            pref = target[:-1]
+            matched = [x for x in overlay_layers if x[0].startswith(pref)]
+            kept = [x for x in overlay_layers if not x[0].startswith(pref)]
+        else:
+            matched = [x for x in overlay_layers if x[0] == target]
+            kept = [x for x in overlay_layers if x[0] != target]
+        if not matched:
+            return
+        was_large = any(lg for _, _, lg in matched)
+        overlay_layers[:] = kept
+        # Restore underlying overlay layer or base BG cleanly!
+        if overlay_layers:
+            _, top_stem, top_large = overlay_layers[-1]
+            ops.append((OP_CG, [st.intern(top_stem)]))
+            if was_large and not top_large:
+                dur = max(0, min(1500, fade_ms))
+                ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern(str(dur))]))
+                ops.append((OP_CAMERA, [st.intern("0"), st.intern("0"), st.intern(str(dur))]))
+        elif base_bg:
+            ops.append((OP_CG, [st.intern(base_bg)]))
+            if was_large:
+                dur = max(0, min(1500, fade_ms))
+                ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern(str(dur))]))
+                ops.append((OP_CAMERA, [st.intern("0"), st.intern("0"), st.intern(str(dur))]))
+
+    def _color_from_args(args_list: list[Any], layer_name: str = "") -> str:
+        for a in args_list:
+            if isinstance(a, str):
+                u = a.upper()
+                if u in ("WHITE", "BLACK", "RED"):
+                    return u.lower()
+        if "白" in layer_name:
+            return "white"
+        if "赤" in layer_name or "血" in layer_name:
+            return "red"
+        if "黒" in layer_name:
+            return "black"
+        return ""
 
     def flush_pending_choice() -> None:
         nonlocal pending_choice_opts
@@ -694,14 +768,21 @@ def compile_scene(
             if cname in ("BG", "Bg", "PrintBG", "FadeBG", "FadeBg", "CreateBG", "SetBG"):
                 for a in args:
                     if isinstance(a, str) and a.lower().startswith(("bg", "ev", "efbg", "cg/")):
-                        emit_bg_or_cg(a)
+                        emit_bg_or_cg(a, is_base=True)
                         break
             elif cname in ("CreateTextureSP", "CreateTextureEX", "CreateTexture"):
+                lname = str(args[0]) if args and isinstance(args[0], str) else ""
+                ix = int(args[2]) if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 512
+                iy = int(args[3]) if len(args) >= 4 and isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 288
+                has_xy = (len(args) >= 4 and (
+                    (isinstance(args[2], (int, float)) and not isinstance(args[2], bool)) or
+                    (isinstance(args[3], (int, float)) and not isinstance(args[3], bool))
+                ))
                 for a in args:
                     if isinstance(a, str):
                         al = a.lower()
                         if "cg/bg/" in al or "cg/ev/" in al or "cg/ef/efbg" in al or al.startswith("efbg"):
-                            emit_bg_or_cg(a)
+                            emit_bg_or_cg(a, is_base=False, layer_name=lname, init_xy=(ix, iy) if has_xy else None)
                             break
             elif cname in ("St", "CreateSt", "OnBG"):
                 slot_code = "C"
@@ -775,105 +856,241 @@ def compile_scene(
                 ops.append((OP_PHONE, [st.intern(mode)]))
             elif cname == "Move":
                 target = str(args[0]) if args else ""
-                if ("背景" in target or "BG" in target.upper()) and len(args) >= 4:
+                is_visual = any(tok in target for tok in ("背景", "絵専", "絵演", "絵板", "絵赤", "絵向日")) or "BG" in target.upper()
+                if is_visual and len(args) >= 4:
                     ms = int(args[1]) if isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 0
                     tx = int(args[2]) if isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 512
                     ty = int(args[3]) if isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 288
-                    if 150 <= ms <= 25000:
-                        dx = max(-24, min(24, int((tx - 512) * 0.045)))
-                        dy = max(-20, min(20, int((ty - 288) * 0.06)))
-                        ops.append((OP_CAMERA, [st.intern(str(dx)), st.intern(str(dy)), st.intern(str(min(ms, 8000)))]))
-            elif cname in ("CreateColorEXadd", "CreateColorSPadd", "CreateColorEX", "CreateColorSP"):
-                col = ""
-                for a in args:
-                    if isinstance(a, str) and a.upper() in ("WHITE", "BLACK", "RED"):
-                        col = a.upper()
+                    if 0 <= ms <= 30000:
+                        dx = max(-64, min(64, int((tx - 512) * 0.14)))
+                        dy = max(-42, min(42, int((ty - 288) * 0.14)))
+                        dur = 0 if ms < 60 else min(ms, 12000)
+                        ops.append((OP_CAMERA, [st.intern(str(dx)), st.intern(str(dy)), st.intern(str(dur))]))
+            elif cname in ("CreateColorSP", "CreateColorSPadd", "CreateColorSPmul"):
+                lname = str(args[0]) if args and isinstance(args[0], str) else ""
+                col = _color_from_args(args, lname)
+                if col:
+                    if lname:
+                        color_layers[lname] = col
+                    # SP starts immediately opaque (persistent blackout/whiteout/red veil)
+                    ops.append((OP_FX, [st.intern(f"veil_{col}"), st.intern("0")]))
+            elif cname in ("CreateColorEX", "CreateColorEXadd", "CreateColorEXover"):
+                lname = str(args[0]) if args and isinstance(args[0], str) else ""
+                col = _color_from_args(args, lname)
+                if col and lname:
+                    # EX starts transparent until Fade() brings it up
+                    color_layers[lname] = col
+            elif cname == "Fade":
+                lname = str(args[0]) if args and isinstance(args[0], str) else ""
+                ms = int(args[1]) if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 0
+                alpha = int(args[2]) if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 1000
+                col = color_layers.get(lname, "")
+                if not col and ("絵色" in lname or "色黒" in lname or "色白" in lname or "色赤" in lname):
+                    col = _color_from_args([], lname)
+                if col:
+                    dur = max(0, min(4000, ms))
+                    if alpha >= 400:
+                        ops.append((OP_FX, [st.intern(f"veil_{col}"), st.intern(str(dur))]))
+                    else:
+                        ops.append((OP_FX, [st.intern("veil_clear"), st.intern(str(dur))]))
+            elif cname in ("FadeDelete", "Delete"):
+                lname = str(args[0]) if args and isinstance(args[0], str) else ""
+                ms = int(args[1]) if cname == "FadeDelete" and len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 0
+                dur = max(0, min(4000, ms))
+                is_color = lname in color_layers or any(k in lname for k in ("絵色", "色黒", "色白", "色赤", "色血"))
+                if is_color:
+                    color_layers.pop(lname, None)
+                    ops.append((OP_FX, [st.intern("veil_clear"), st.intern(str(dur))]))
+                elif lname and lname != "上背景":
+                    _pop_overlay_layers(lname, dur)
+            elif cname == "DrawDelete":
+                lname = str(args[0]) if args and isinstance(args[0], str) else ""
+                ms = 480
+                mask_str = ""
+                for a in args[1:]:
+                    if isinstance(a, (int, float)) and not isinstance(a, bool) and 80 <= a <= 4000 and ms == 480:
+                        ms = int(a)
+                    elif isinstance(a, str) and any(k in a.lower() for k in ("slide", "noiz", "mosaic", "circle", "eye", "check")):
+                        mask_str = a
                         break
-                if col == "WHITE":
-                    ops.append((OP_FLASH, [st.intern("white"), st.intern("1200")]))
-                elif col == "RED":
-                    ops.append((OP_FLASH, [st.intern("red"), st.intern("650")]))
-                elif col == "BLACK":
-                    ops.append((OP_FLASH, [st.intern("black"), st.intern("900")]))
+                if mask_str:
+                    ops.append((OP_TRANSITION, [st.intern(_transition_kind_from_mask(mask_str)), st.intern(str(ms))]))
+                if lname and lname not in ("上背景", "絵板写"):
+                    _pop_overlay_layers(lname, ms)
+            elif cname == "EyeCatchIn":
+                col = "white" if (args and isinstance(args[0], str) and args[0].lower() == "white") else "black"
+                ms = int(args[1]) if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 900
+                dur = max(250, min(2000, ms)) if ms > 0 else 250
+                ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern(str(min(600, dur)))]))
+                ops.append((OP_FX, [st.intern(f"veil_{col}"), st.intern(str(min(800, dur)))]))
+                ops.append((OP_FX, [st.intern("veil_clear"), st.intern("500")]))
+            elif cname == "ClearFadeAll":
+                active_slots.clear()
+                overlay_layers.clear()
+                color_layers.clear()
+                ops.append((OP_CLEAR_CHAR, [st.intern("")]))
+                ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern("0")]))
+                ops.append((OP_CAMERA, [st.intern("0"), st.intern("0"), st.intern("0")]))
+                ops.append((OP_FX, [st.intern("veil_clear"), st.intern("300")]))
             elif cname == "Shake":
-                nums = [int(a) for a in args if isinstance(a, (int, float)) and not isinstance(a, bool)]
-                amp = 6
-                ms = 420
-                if nums:
-                    amp = max(2, min(14, abs(nums[0]) // 2 if abs(nums[0]) > 14 else max(3, abs(nums[0]))))
-                if len(nums) >= 2 and nums[1] >= 50:
-                    ms = min(2500, nums[1])
-                ops.append((OP_SHAKE, [st.intern(str(amp)), st.intern(str(ms))]))
+                # Real Nitroplus signature: Shake(target, ms, amp_x, amp_y, ...)
+                ms = int(args[1]) if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 380
+                ax = abs(int(args[2])) if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 0
+                ay = abs(int(args[3])) if len(args) >= 4 and isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 0
+                amp = max(ax, ay)
+                if ms <= 0 or amp <= 0:
+                    ops.append((OP_SHAKE, [st.intern("0"), st.intern("0")]))
+                else:
+                    ops.append((OP_SHAKE, [st.intern(str(max(2, min(14, amp)))), st.intern(str(max(120, min(3000, ms))))]))
+            elif cname == "BGPlainShake":
+                # BGPlainShake(priority, ms, amp_x, amp_y, ...)
+                ms = int(args[1]) if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 320
+                ax = abs(int(args[2])) if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 5
+                ay = abs(int(args[3])) if len(args) >= 4 and isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 5
+                amp = max(2, min(14, max(ax, ay)))
+                dur = max(120, min(2500, ms)) if ms > 0 else 300
+                ops.append((OP_SHAKE, [st.intern(str(amp)), st.intern(str(dur))]))
+            elif cname in ("FadeFFR2", "FadeFFR3"):
+                ops.append((OP_SHAKE, [st.intern("4"), st.intern("260")]))
             elif cname == "Scale":
-                nums = [int(a) for a in args if isinstance(a, (int, float)) and not isinstance(a, bool)]
-                ms = 700
-                to_pct = 112
-                if len(nums) >= 1 and 50 <= nums[0] <= 2000:
-                    ms = nums[0]
-                if len(nums) >= 2 and 50 <= nums[1] <= 300:
-                    to_pct = nums[1]
-                # -1 sentinel: continue smoothly from the engine's current zoom level
-                from_pct = -1
-                ops.append((OP_ZOOM, [st.intern(str(from_pct)), st.intern(str(to_pct)), st.intern(str(ms))]))
+                # Real Nitroplus signature: Scale(target, ms, sx_permille, sy_permille, ...)
+                target = str(args[0]) if args and isinstance(args[0], str) else ""
+                ms = int(args[1]) if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 600
+                sx = int(args[2]) if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 1000
+                if sx <= 0:
+                    continue
+                to_pct = int(round(sx / 10.0)) if sx >= 300 else sx
+                # If targeting an already 2x _l layer, boost gently while staying crisp on 480x272
+                if any(nm == target and lg for nm, _, lg in overlay_layers):
+                    to_pct = int(round(to_pct * 1.25))
+                to_pct = max(65, min(225, to_pct))
+                dur = 0 if ms <= 0 else max(80, min(12000, ms))
+                ops.append((OP_ZOOM, [st.intern("-1"), st.intern(str(to_pct)), st.intern(str(dur))]))
+            elif cname == "CreateCameraEX":
+                # CreateCameraEX(target, tx, ty, scale_permille)
+                tx = int(args[1]) if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 0
+                ty = int(args[2]) if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 0
+                sc = int(args[3]) if len(args) >= 4 and isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 1000
+                dx = max(-64, min(64, int(tx * 0.14)))
+                dy = max(-42, min(42, int(ty * 0.14)))
+                ops.append((OP_CAMERA, [st.intern(str(dx)), st.intern(str(dy)), st.intern("0")]))
+                if 500 <= sc <= 3000:
+                    to_pct = max(65, min(225, int(round(sc / 10.0))))
+                    ops.append((OP_ZOOM, [st.intern("-1"), st.intern(str(to_pct)), st.intern("0")]))
             elif cname == "MoveCameraN2":
                 # MoveCameraN2(target, ms, tx, ty, scale_permille, ease, ...)
                 ms = args[1] if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 800
                 tx = args[2] if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 0
                 ty = args[3] if len(args) >= 4 and isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 0
                 sc = args[4] if len(args) >= 5 and isinstance(args[4], (int, float)) and not isinstance(args[4], bool) else 0
-                dur = max(80, min(8000, int(ms)))
-                dx = max(-24, min(24, int(tx * 0.045)))
-                dy = max(-20, min(20, int(ty * 0.015)))
+                dur = 0 if int(ms) <= 0 else max(80, min(8000, int(ms)))
+                dx = max(-64, min(64, int(tx * 0.14)))
+                dy = max(-42, min(42, int(ty * 0.03)))
                 ops.append((OP_CAMERA, [st.intern(str(dx)), st.intern(str(dy)), st.intern(str(dur))]))
                 if 500 <= sc <= 3000:
-                    to_pct = max(50, min(300, int(round(sc / 10.0))))
+                    to_pct = max(65, min(225, int(round(sc / 10.0))))
                     ops.append((OP_ZOOM, [st.intern("-1"), st.intern(str(to_pct)), st.intern(str(dur))]))
-                elif sc == 0 and ms >= 500:
+                elif sc == 0 and int(ms) >= 500:
                     ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern(str(dur))]))
             elif cname == "GameFilterTes":
                 mode = str(args[0]) if args else ""
                 if mode == "StartIn":
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("950")]))
                     ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
-                elif mode in ("DeleteIn", "DeleteOut", "DeleteZeroIn"):
+                elif mode == "StartZeroIn":
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("280")]))
+                    ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+                elif mode == "StartOut":
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("650")]))
+                elif mode == "StartZeroOut":
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("220")]))
+                elif mode == "DeleteIn":
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("850")]))
                     ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
+                elif mode == "DeleteZeroIn":
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("280")]))
+                    ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
+                elif mode == "DeleteOut":
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("650")]))
+                elif mode == "DeleteZeroOut":
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("220")]))
+            elif cname == "GameFilterCrossSet":
+                ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+            elif cname == "GameFilterSceneIn":
+                ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("600")]))
+            elif cname == "SetTone":
+                tname = str(args[1]).lower() if len(args) >= 2 and isinstance(args[1], str) else ""
+                if "mono" in tname:
+                    ops.append((OP_TONE, [st.intern("monochrome")]))
+                elif "nega" in tname:
+                    ops.append((OP_TONE, [st.intern("negative")]))
+                elif not tname:
+                    ops.append((OP_TONE, [st.intern("")]))
             elif cname == "RecoFilter":
                 ops.append((OP_TONE, [st.intern("sepia")]))
             elif cname == "RecoFilterDelete":
                 ops.append((OP_TONE, [st.intern("")]))
+            elif cname in ("MetaSceneStartSet", "MetaSceneChangeSetBG"):
+                for a in args:
+                    if isinstance(a, str) and ("cg/bg/" in a.lower() or "cg/ev/" in a.lower()):
+                        meta_next_bg = a
+                        break
             elif cname == "MetaSceneStart":
-                ops.append((OP_FX, [st.intern("meta_loading"), st.intern("1300")]))
+                for a in args:
+                    if isinstance(a, str) and a.lower().startswith(("bg", "ev", "cg/")):
+                        meta_next_bg = a
+                        break
+                if meta_next_bg:
+                    emit_bg_or_cg(meta_next_bg, is_base=True)
+                    meta_next_bg = ""
+                ops.append((OP_FX, [st.intern("veil_clear"), st.intern("0")]))
+                ops.append((OP_TRANSITION, [st.intern("eyelid_open"), st.intern("550")]))
                 ops.append((OP_FX, [st.intern("retro_on"), st.intern("0")]))
             elif cname == "MetaSceneChange":
                 phase = str(args[0]) if args else ""
-                ms = 900
+                ms = 600
                 for a in args:
                     if isinstance(a, (int, float)) and not isinstance(a, bool) and a >= 100:
-                        ms = min(2500, int(a))
+                        ms = min(2000, int(a))
                         break
                 if phase == "Close":
-                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern(str(ms))]))
-            elif cname in ("MetaSceneChangeDelete", "MetaSceneEnd"):
+                    ops.append((OP_TRANSITION, [st.intern("eyelid_close"), st.intern(str(max(350, ms)))]))
+                    ops.append((OP_FX, [st.intern("veil_black"), st.intern("220")]))
+                elif phase == "Open":
+                    if meta_next_bg:
+                        emit_bg_or_cg(meta_next_bg, is_base=True)
+                        meta_next_bg = ""
+                    ops.append((OP_FX, [st.intern("veil_clear"), st.intern("0")]))
+                    ops.append((OP_TRANSITION, [st.intern("eyelid_open"), st.intern(str(max(400, ms)))]))
+            elif cname == "MetaSceneChangeDelete":
+                ops.append((OP_FX, [st.intern("veil_clear"), st.intern("180")]))
+            elif cname == "MetaSceneEnd":
+                ops.append((OP_TRANSITION, [st.intern("eyelid_close"), st.intern("550")]))
+                ops.append((OP_FX, [st.intern("retro_off"), st.intern("0")]))
+            elif cname == "QuestionPrintMove":
+                ops.append((OP_FX, [st.intern("retro_on"), st.intern("0")]))
+            elif cname == "QuestionPrintDelete":
                 ops.append((OP_FX, [st.intern("retro_off"), st.intern("0")]))
             elif cname == "WorldReCreateAccess":
-                ms = 2000
-                for a in args:
-                    if isinstance(a, (int, float)) and not isinstance(a, bool) and a >= 200:
-                        ms = min(3000, int(a))
-                        break
-                ops.append((OP_FX, [st.intern("meta_loading"), st.intern(str(ms))]))
-                ops.append((OP_SHAKE, [st.intern("6"), st.intern("420")]))
+                ops.append((OP_FX, [st.intern("nega_flash"), st.intern("580")]))
+                ops.append((OP_SHAKE, [st.intern("7"), st.intern("420")]))
             elif cname == "WorldReCreateNoizSet":
                 ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+                ops.append((OP_FX, [st.intern("glitch_on"), st.intern("0")]))
             elif cname == "WorldReCreateNoiz":
                 ops.append((OP_TRANSITION, [st.intern("noise"), st.intern("360")]))
-                ops.append((OP_SHAKE, [st.intern("4"), st.intern("280")]))
-            elif cname == "WorldReCreateNoizDelete":
+                ops.append((OP_SHAKE, [st.intern("5"), st.intern("280")]))
+            elif cname in ("WorldReCreateAct01", "WorldReCreateAct02", "WorldReCreateCAct01", "WorldReCreateCAct02"):
+                ops.append((OP_TRANSITION, [st.intern("noise"), st.intern("240")]))
+                ops.append((OP_SHAKE, [st.intern("4"), st.intern("220")]))
+            elif cname in ("WorldReCreateNoizDelete", "WorldReCreateActAllDelete"):
+                ops.append((OP_FX, [st.intern("glitch_off"), st.intern("0")]))
                 ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
-            elif cname == "Transition":
+            elif cname in ("Transition", "DrawTransition"):
                 mask_str = ""
                 ms = 480
                 for a in args:
-                    if isinstance(a, str) and ("cg/" in a.lower() or "slide" in a.lower() or "noiz" in a.lower() or "mosaic" in a.lower() or "circle" in a.lower() or "eye" in a.lower()):
+                    if isinstance(a, str) and any(k in a.lower() for k in ("cg/", "slide", "noiz", "mosaic", "circle", "eye", "check")):
                         mask_str = a
                         break
                 for a in args:
