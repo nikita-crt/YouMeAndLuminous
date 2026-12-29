@@ -1,3 +1,11 @@
+## v0.3.4
+
+- Automatically hide the **dialogue textbox and quick bar** during active **BG crossfades**, **`OP_TRANSITION` masks**, and **`Now Loading...` glitch cards** so scene transitions play cleanly uninterrupted (matching PC *You and Me and Her*).
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.3
 
 - Redesigned the **`Original` dialogue textbox** to match the real PC *You and Me and Her* presentation (verified side-by-side against `GE-Proton10-34`):
