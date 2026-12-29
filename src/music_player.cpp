@@ -554,6 +554,54 @@ bool export_ogg_to_wav(const std::string &src_ogg, const std::string &dst_wav) {
     return true;
 }
 
+static std::string track_display_name(const std::string &raw) {
+    // Verified mapping from sys_extra_media.nut (ttbXX / bgmXX -> official OST title).
+    static const struct {
+        const char *id;
+        const char *title;
+    } kTotonoTitles[] = {
+        {"ttb27", "Liebestraume No. 3"},
+        {"ttb17", "Reality/Fiction"},
+        {"ttb01", "Save/Load"},
+        {"ttb04", "Blissfully Ordinary"},
+        {"ttb03", "Every Boy Has His Dream"},
+        {"ttb05", "Walking Home At Sunset"},
+        {"ttb06", "Hesitation"},
+        {"ttb12", "Hopes and Fears"},
+        {"ttb07", "No Proof; And So I Pray"},
+        {"ttb10", "With You"},
+        {"ttb09", "FRIENDS!"},
+        {"ttb16", "YOU and ME"},
+        {"ttb25", "Send/Receive"},
+        {"ttb18", "Concealed, Muffled"},
+        {"ttb19", "Why?"},
+        {"ttb24", "Dying to Go Back"},
+        {"ttb02", "Always and Forever"},
+        {"ttb15", "Fleeting/Forever"},
+        {"ttb23", "DaNGeR"},
+        {"ttb11", "Anytime, Anywhere"},
+        {"ttb21", "Mundanely Mundane"},
+        {"ttb22", "Where Are We?"},
+        {"ttb13", "Dying to Tell You"},
+        {"ttb14", "Impulse/Impulse"},
+        {"ttb26", "YOU and HER"},
+        {"ttb08", "Heart"},
+        {"bgm27", "Liebestraume No. 3"},
+        {"bgm17", "Reality/Fiction"},
+        {"bgm01", "Save/Load"},
+        {"bgm26", "YOU and HER"},
+        {"tts_ed1", "Ending I"},
+        {"tts_ed1_inst", "Ending I (Inst.)"},
+        {"tts_ed2", "Ending II"},
+        {"tts_ed2_inst", "Ending II (Inst.)"},
+    };
+    for (const auto &it : kTotonoTitles) {
+        if (raw == it.id)
+            return it.title;
+    }
+    return raw;
+}
+
 void render_music_player_2000s(SDL_Renderer *r, const Museum &museum, const VnEngine &vn,
                                MusicPlayerState &state, float elapsed, bool sora_sky,
                                const std::string &toast_msg) {
@@ -641,9 +689,10 @@ void render_music_player_2000s(SDL_Renderer *r, const Museum &museum, const VnEn
         state.sel = 0;
     }
 
-    const std::string lcd_title =
+    const std::string lcd_raw =
         !playing_name.empty() ? playing_name
                               : (!items.empty() ? items[static_cast<std::size_t>(state.sel)]->name : "");
+    const std::string lcd_title = track_display_name(lcd_raw);
     draw_lcd_and_piano(r, dx, dy, dw, lcd_title, is_playing, state.active_is_se, elapsed_sec, s_smooth);
     draw_transport_bar(r, dx, dy, dw, is_playing, progress, state.filter_label());
 
@@ -778,7 +827,7 @@ void render_music_player_pc(SDL_Renderer *r, const Museum &museum, const VnEngin
                 st.draw_center(x + 8, y + 2, num, {154, 154, 154, 255}, 8, FontKind::Body);
             }
 
-            std::string label = e.name;
+            std::string label = track_display_name(e.name);
             if (label.size() > 19u)
                 label = label.substr(0, 18u) + "..";
 
