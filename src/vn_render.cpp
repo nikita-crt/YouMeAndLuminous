@@ -153,6 +153,63 @@ void VnEngine::render_choices(float elapsed) const {
     st.draw_center(kScreenW / 2, hint_y + 3, hint_txt, {248, 250, 255, 255}, 10, FontKind::Body);
 }
 
+void VnEngine::render_phone(float elapsed) const {
+    (void)elapsed;
+    SoftText &st = soft_text();
+    const bool miyuki = (phone_mode_ == "miyuki");
+    const Rgba accent = miyuki ? Rgba{255, 92, 138, 255} : Rgba{108, 198, 248, 255};
+    const Rgba frame_bg = miyuki ? Rgba{26, 14, 24, 246} : Rgba{14, 20, 34, 246};
+    const Rgba screen_bg = miyuki ? Rgba{42, 22, 36, 255} : Rgba{22, 34, 54, 255};
+    const Rgba key_bg = miyuki ? Rgba{52, 28, 46, 240} : Rgba{28, 42, 68, 240};
+
+    ui_fill(renderer_, 0, 0, kScreenW, kScreenH, {6, 8, 14, 152});
+
+    const int pw = 174;
+    const int ph = 248;
+    const int px = (kScreenW - pw) / 2;
+    const int py = 12;
+    ui_draw_double_card(renderer_, px, py, pw, ph, 16, frame_bg, accent, {255, 255, 255, 90}, {0, 0, 0, 140});
+
+    // Display header & dialed digits
+    ui_fill_round_rect(renderer_, px + 14, py + 12, pw - 28, 16, 6, screen_bg);
+    st.draw_center(px + pw / 2, py + 14, miyuki ? "PHONE  ·  MIYUKI" : "PHONE  ·  AOI", accent, 9, FontKind::Title);
+
+    ui_fill_round_rect(renderer_, px + 14, py + 32, pw - 28, 30, 8, {10, 14, 22, 255});
+    ui_stroke_round_rect(renderer_, px + 14, py + 32, pw - 28, 30, 8, accent);
+    const std::string disp = phone_digits_.empty() ? "Enter number..." : phone_digits_;
+    st.draw_center(px + pw / 2, py + 40, disp,
+                   phone_digits_.empty() ? Rgba{140, 154, 180, 255} : Rgba{250, 252, 255, 255},
+                   phone_digits_.empty() ? 10 : 14, FontKind::Title);
+
+    // 3x5 keypad grid
+    static const char *kLabels[15] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#", "DEL", "CALL", "BACK"};
+    const int kw = 44;
+    const int kh = 28;
+    const int gx = 7;
+    const int gy = 6;
+    const int start_x = px + (pw - (kw * 3 + gx * 2)) / 2;
+    const int start_y = py + 70;
+    for (int i = 0; i < 15; ++i) {
+        const int col = i % 3;
+        const int row = i / 3;
+        const int kx = start_x + col * (kw + gx);
+        const int ky = start_y + row * (kh + gy);
+        const bool sel = (i == phone_sel_);
+        Rgba bg = key_bg;
+        if (i == 13)
+            bg = sel ? Rgba{54, 178, 118, 255} : Rgba{32, 116, 78, 240};
+        else if (sel)
+            bg = accent;
+        ui_fill_round_rect(renderer_, kx, ky, kw, kh, 7, bg);
+        ui_stroke_round_rect(renderer_, kx, ky, kw, kh, 7, sel ? Rgba{255, 255, 255, 240} : accent);
+        const Rgba fg = (sel && i != 13) ? Rgba{14, 18, 28, 255} : Rgba{248, 250, 255, 255};
+        st.draw_center(kx + kw / 2, ky + 8, kLabels[i], fg, (i >= 12) ? 9 : 12, FontKind::Title);
+    }
+
+    st.draw_center(px + pw / 2, py + ph - 14, "D-pad: Move  X: Press  O: Back", {188, 200, 224, 255}, 8,
+                   FontKind::Body);
+}
+
 void VnEngine::render_backlog() const {
     SoftText &st = soft_text();
     const Rgba bg = light_theme_ ? Rgba{250, 252, 255, 238} : Rgba{10, 16, 28, 242};
@@ -557,6 +614,11 @@ void VnEngine::render(float elapsed, bool paused) {
             const std::uint8_t fa = static_cast<std::uint8_t>((1.0f - std::max(0.f, ft)) * 220.f);
             fill(renderer_, 0, 0, kScreenW, kScreenH, flash_color_.r, flash_color_.g, flash_color_.b, fa);
         }
+    }
+
+    if (phone_open_) {
+        render_phone(elapsed);
+        return;
     }
 
     if (backlog_open_) {

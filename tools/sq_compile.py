@@ -61,6 +61,7 @@ OP_ON_GLOBAL_FLAG = 19
 OP_IF = 20
 OP_JUMP = 21
 OP_FLASH = 22
+OP_PHONE = 29
 OP_META_SET = 30
 OP_META_CLEAR = 31
 
@@ -741,6 +742,10 @@ def compile_scene(
                             break
             elif cname == "StopBGM":
                 ops.append((OP_STOP_BGM, []))
+            elif cname == "TotonoPhone":
+                raw_owner = str(args[0]) if args else ""
+                mode = "miyuki" if "美雪" in raw_owner else "aoi"
+                ops.append((OP_PHONE, [st.intern(mode)]))
             elif cname in ("CreateVoice", "SetVoice", "CreateVOICESE"):
                 for a in args:
                     if isinstance(a, str):

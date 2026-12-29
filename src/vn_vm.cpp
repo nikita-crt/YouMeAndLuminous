@@ -47,6 +47,7 @@ enum Opcode : std::uint8_t {
     OP_LEAVE = 26,
     OP_CAMERA = 27,
     OP_TONE = 28,
+    OP_PHONE = 29,
     OP_META_SET = 30,
     OP_META_CLEAR = 31,
 };
@@ -225,7 +226,7 @@ bool VnEngine::start(bool resume) {
 }
 
 void VnEngine::run_until_pause() {
-    while (pc_ < ops_.size() && !waiting_ && !choosing_) {
+    while (pc_ < ops_.size() && !waiting_ && !choosing_ && !phone_open_) {
         const Instruction &ins = ops_[pc_++];
         switch (ins.opcode) {
         case OP_TEXT:
@@ -371,6 +372,9 @@ void VnEngine::run_until_pause() {
             speaker_.clear();
             line_.clear();
             break;
+        case OP_PHONE:
+            open_phone(ins.args.empty() ? "aoi" : str(ins.args[0]));
+            break;
         case OP_META_SET:
             if (!ins.args.empty()) {
                 meta_.set_flag(str(ins.args[0]));
@@ -394,6 +398,58 @@ void VnEngine::move_choice(int delta) {
         return;
     const int n = static_cast<int>(pending_choices_.size());
     choice_sel_ = (choice_sel_ + delta + n) % n;
+}
+
+void VnEngine::open_phone(const std::string &mode) {
+    phone_mode_ = (mode == "miyuki") ? "miyuki" : "aoi";
+    phone_digits_.clear();
+    phone_sel_ = 0;
+    phone_open_ = true;
+    skip_mode_ = false;
+    auto_mode_ = false;
+}
+
+void VnEngine::phone_move(int dx, int dy) {
+    if (!phone_open_)
+        return;
+    int col = phone_sel_ % 3;
+    int row = phone_sel_ / 3;
+    col = (col + dx + 3) % 3;
+    row = (row + dy + 5) % 5;
+    phone_sel_ = row * 3 + col;
+}
+
+void VnEngine::phone_press() {
+    if (!phone_open_)
+        return;
+    static const char *kKeys[15] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#", "DEL", "CALL", "BACK"};
+    if (phone_sel_ < 12) {
+        if (phone_digits_.size() < 11u)
+            phone_digits_ += kKeys[phone_sel_];
+    } else if (phone_sel_ == 12) {
+        if (!phone_digits_.empty())
+            phone_digits_.pop_back();
+    } else if (phone_sel_ == 13) {
+        const std::string dialed = phone_digits_.empty() ? "(empty)" : phone_digits_;
+        phone_open_ = false;
+        show_toast("Calling " + dialed + "...", 1.6f);
+        run_until_pause();
+        save_progress();
+    } else {
+        phone_open_ = false;
+        run_until_pause();
+    }
+}
+
+void VnEngine::phone_back() {
+    if (!phone_open_)
+        return;
+    if (!phone_digits_.empty()) {
+        phone_digits_.pop_back();
+    } else {
+        phone_open_ = false;
+        run_until_pause();
+    }
 }
 
 void VnEngine::toggle_backlog() {

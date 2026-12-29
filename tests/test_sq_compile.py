@@ -40,12 +40,13 @@ class TestSqCompile(unittest.TestCase):
         ops = [
             (sq_compile.OP_TEXT, [st.intern("Shinichi"), st.intern("a01_1100010a00"), st.intern("Hello.")]),
             (sq_compile.OP_CHAR, [st.intern("x123_deadbeef"), st.intern("0"), st.intern("0"), st.intern("300")]),
+            (sq_compile.OP_PHONE, [st.intern("aoi")]),
         ]
         blob = sq_compile.encode_lrvn(ops, st)
         magic, ver, op_count, _ = struct.unpack_from("<4sIII", blob, 0)
         self.assertEqual(magic, b"LRVN")
         self.assertEqual(ver, 1)
-        self.assertEqual(op_count, 2)
+        self.assertEqual(op_count, 3)
 
 
 if __name__ == "__main__":

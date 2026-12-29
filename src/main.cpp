@@ -1322,7 +1322,20 @@ int main(int argc, char **argv) {
         } else if (screen == Screen::Playing) {
             vn.set_theme(g_theme);
             vn.set_textbox_prefs(box_prefs);
-            if (vn.backlog_open()) {
+            if (vn.phone_open()) {
+                if (pressed & kBtnLeft)
+                    vn.phone_move(-1, 0);
+                if (pressed & kBtnRight)
+                    vn.phone_move(1, 0);
+                if (pressed & kBtnUp)
+                    vn.phone_move(0, -1);
+                if (pressed & kBtnDown)
+                    vn.phone_move(0, 1);
+                if (pressed & act_ok)
+                    vn.phone_press();
+                if (pressed & act_back)
+                    vn.phone_back();
+            } else if (vn.backlog_open()) {
                 if (pressed & kBtnUp)
                     vn.scroll_backlog(-1);
                 if (pressed & kBtnDown)

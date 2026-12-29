@@ -130,6 +130,9 @@ class VnEngine {
     [[nodiscard]] bool choosing() const {
         return choosing_;
     }
+    [[nodiscard]] bool phone_open() const {
+        return phone_open_;
+    }
     [[nodiscard]] bool backlog_open() const {
         return backlog_open_;
     }
@@ -201,6 +204,10 @@ class VnEngine {
     void advance();
     void rollback();
     void move_choice(int delta);
+    void open_phone(const std::string &mode);
+    void phone_move(int dx, int dy);
+    void phone_press();
+    void phone_back();
     void toggle_backlog();
     void scroll_backlog(int delta);
     void backlog_confirm(); // jump back or replay voice of selected line
@@ -294,6 +301,7 @@ class VnEngine {
     bool load_state_file(const std::string &path);
 
     void render_choices(float elapsed) const;
+    void render_phone(float elapsed) const;
     void render_backlog() const;
     void render_quick_bar(const UiTheme &theme) const;
 
@@ -324,6 +332,10 @@ class VnEngine {
     bool choosing_{};
     int choice_sel_{};
     int last_select_{};
+    bool phone_open_{};
+    std::string phone_mode_{"aoi"};
+    std::string phone_digits_;
+    int phone_sel_{};
     std::set<int> flags_;
     std::set<int> global_flags_;
 
