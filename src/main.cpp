@@ -1839,7 +1839,7 @@ int main(int argc, char **argv) {
             if (pressed & act_back)
                 screen = settings_return_screen;
         } else if (screen == Screen::TextBoxSettings) {
-            constexpr int kBoxRows = 22;
+            constexpr int kBoxRows = 23;
             if (pressed & kBtnUp)
                 box_sel = (box_sel + kBoxRows - 1) % kBoxRows;
             if (pressed & kBtnDown)
@@ -1917,6 +1917,9 @@ int main(int argc, char **argv) {
                     break;
                 case 21:
                     box_prefs.music_player_pc = !box_prefs.music_player_pc;
+                    break;
+                case 22:
+                    box_prefs.auto_wait_voice = !box_prefs.auto_wait_voice;
                     break;
                 default:
                     break;
@@ -2684,7 +2687,7 @@ int main(int argc, char **argv) {
                                           },
                                           t.footer_text, 10, 8);
 
-            constexpr int kTotalRows = 22;
+            constexpr int kTotalRows = 23;
             constexpr int kVisRows = 4;
             lr::clamp_scroll(box_sel, box_scroll, kTotalRows, kVisRows);
 
@@ -2800,6 +2803,10 @@ int main(int argc, char **argv) {
                 case 21:
                     draw_toggle_row(renderer, 22, ry, 428, 22, "Music Player: PC Original",
                                     box_prefs.music_player_pc, sel, t.accent);
+                    break;
+                case 22:
+                    draw_toggle_row(renderer, 22, ry, 428, 22, "Auto: Wait for Voice",
+                                    box_prefs.auto_wait_voice, sel, t.accent);
                     break;
                 default:
                     break;

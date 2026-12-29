@@ -400,6 +400,7 @@ void save_ui_prefs(const std::string &data_dir, ThemeId theme, bool animate_bg, 
     out << "effects_speed=" << box.effects_speed << '\n';
     out << "text_speed=" << box.text_speed << '\n';
     out << "auto_speed=" << box.auto_speed << '\n';
+    out << "auto_wait_voice=" << (box.auto_wait_voice ? 1 : 0) << '\n';
     out << "display_font=" << static_cast<int>(box.display_font) << '\n';
     out << "color_text=" << (box.color_text ? 1 : 0) << '\n';
     out << "skip_read_only=" << (box.skip_read_only ? 1 : 0) << '\n';
@@ -467,6 +468,8 @@ void load_ui_prefs(const std::string &data_dir, ThemeId &theme, bool &animate_bg
             box.text_speed = std::max(1, std::min(5, std::atoi(line.c_str() + 11)));
         } else if (line.rfind("auto_speed=", 0) == 0) {
             box.auto_speed = std::max(0, std::min(4, std::atoi(line.c_str() + 11)));
+        } else if (line.rfind("auto_wait_voice=", 0) == 0) {
+            box.auto_wait_voice = (std::atoi(line.c_str() + 16) != 0);
         } else if (line.rfind("display_font=", 0) == 0) {
             const int v = std::atoi(line.c_str() + 13);
             if (v >= 0 && v < static_cast<int>(DisplayFontId::Count))

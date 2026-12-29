@@ -106,6 +106,7 @@ struct TextBoxPrefs {
     int effects_speed{3};      // 1 (slow) .. 5 (fast), default 3 (1.0x)
     int text_speed{4};         // 1 (slow) .. 5 (instant), default 4 (fast)
     int auto_speed{0};         // 0 (off), 1 (slow) .. 4 (fast)
+    bool auto_wait_voice{true}; // Wait for voice line to finish before Auto advances
     DisplayFontId display_font{DisplayFontId::VeraSerif};
     bool color_text{true};      // subtle per-character dialogue tinting
     bool skip_read_only{false}; // Allow skipping unread lines out of the box (configurable)
