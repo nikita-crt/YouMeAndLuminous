@@ -1,3 +1,12 @@
+## v0.2.21
+
+- Windows Setup launcher now self-updates in place (downloads `.exe.new`, swaps via `.bat`, and relaunches automatically instead of downloading side-by-side or opening GitHub).
+- Synced launcher `APP_VERSION` to `0.2.21`.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.20
 
 - Replaced the inherited `Clinical White` light theme with **`Sakura Daylight`** (*Rose & sky afternoon*).

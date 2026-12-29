@@ -39,7 +39,7 @@ if str(TOOLS_DIR) not in sys.path:
 if hasattr(sys, "_MEIPASS") and sys._MEIPASS not in sys.path:
     sys.path.insert(0, sys._MEIPASS)
 
-APP_VERSION = "0.2.10"
+APP_VERSION = "0.2.21"
 GITHUB_REPO = "nikita-crt/YouMeAndLuminous"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
@@ -587,17 +587,17 @@ def launch_gui() -> int:
                         root.after(0, _ask_and_dl_linux)
                         return
 
-                # Case 2: Running as Windows frozen EXE — download side-by-side.
+                # Case 2: Running as Windows frozen EXE — download in place, swap via .bat, and relaunch.
                 if getattr(sys, "frozen", False) and os.name == "nt":
                     want_name = f"{GAME_FOLDER_NAME}Setup.exe"
                     dl_url = assets.get(want_name) or next((u for n, u in assets.items() if n.endswith(".exe") and u), "")
                     if dl_url:
-                        exe_path = Path(sys.executable)
-                        new_path = exe_path.with_name(f"{GAME_FOLDER_NAME}Setup-{tag}.exe")
+                        exe_path = Path(sys.executable).resolve()
+                        tmp_new = exe_path.with_suffix(".exe.new")
                         def _ask_and_dl_win():
                             if not messagebox.askyesno(
                                 "Update Launcher",
-                                f"{GAME_FOLDER_NAME} Setup {tag} is available (you have v{APP_VERSION}).\n\nDownload as {new_path.name}?",
+                                f"{GAME_FOLDER_NAME} Setup {tag} is available (you have v{APP_VERSION}).\n\nDownload, replace, and relaunch automatically?",
                             ):
                                 _finish("Update Launcher", f"Update {tag} skipped.")
                                 return
@@ -605,17 +605,39 @@ def launch_gui() -> int:
                                 try:
                                     _download_asset(
                                         dl_url,
-                                        new_path,
+                                        tmp_new,
                                         f"{GAME_FOLDER_NAME}Setup/{APP_VERSION}",
                                         lambda p, m: set_progress(p, m),
                                     )
-                                    log(f"Downloaded launcher {tag}: {new_path}")
-                                    root.after(0, lambda: (
-                                        _finish(f"Downloaded {tag}", f"Saved {new_path.name}!"),
-                                        messagebox.showinfo("Update Downloaded", f"Downloaded {tag} as:\n{new_path}"),
-                                    ))
+                                    bat = Path(tempfile.gettempdir()) / f"luminous_swap_{os.getpid()}.bat"
+                                    bat.write_text(
+                                        "@echo off\r\n"
+                                        "setlocal\r\n"
+                                        "timeout /t 2 /nobreak >nul\r\n"
+                                        "set /a tries=0\r\n"
+                                        ":retry\r\n"
+                                        f'move /y "{tmp_new}" "{exe_path}" >nul 2>&1\r\n'
+                                        "if errorlevel 1 (\r\n"
+                                        "  set /a tries+=1\r\n"
+                                        "  if %tries% lss 20 (\r\n"
+                                        "    timeout /t 1 /nobreak >nul\r\n"
+                                        "    goto retry\r\n"
+                                        "  )\r\n"
+                                        ")\r\n"
+                                        f'start "" "{exe_path}"\r\n'
+                                        'del "%~f0"\r\n',
+                                        encoding="utf-8",
+                                    )
+                                    log(f"Downloaded {tag} — replacing and relaunching {exe_path.name}...")
+                                    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=0x08000000)
+                                    root.after(150, root.destroy)
                                 except Exception as exc:
                                     log(f"ERROR updating launcher: {exc}")
+                                    try:
+                                        if tmp_new.exists():
+                                            tmp_new.unlink()
+                                    except OSError:
+                                        pass
                                     root.after(0, lambda err=str(exc): (
                                         _finish("Update Launcher", f"Update failed: {err}"),
                                         messagebox.showerror("Update Failed", err),
