@@ -457,8 +457,18 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
             return;
         }
         // You and Me and Her (Nitroplus) authentic PC style: full-width feathered white bottom gradient,
-        // clean dark charcoal text with generous left margin, minimalist chevron, and subtle SKIP/AUTO labels.
-        const int grad_h = (prefs.size == BoxSizeId::Compact) ? 62 : ((prefs.size == BoxSizeId::Large) ? 92 : 76);
+        // clean dark charcoal sans-serif text, auto-expanding height so 3-4 line paragraphs never clip,
+        // minimalist chevron, and subtle SKIP/AUTO labels.
+        const FontKind pc_kind = FontKind::Body;
+        const int pc_font_sz = std::max(10, font_sz);
+        const int pc_line_h = pc_font_sz + 3;
+        const int tx = 52;
+        const int tw = 316;
+        const auto wrapped_lines = is_end_msg ? std::vector<std::string>{} : st.wrap_px(text, tw, pc_font_sz, pc_kind);
+        const int eff_lines = is_end_msg ? 2 : std::max(1, std::min(5, static_cast<int>(wrapped_lines.size())));
+        const int base_grad_h = (prefs.size == BoxSizeId::Compact) ? 62 : ((prefs.size == BoxSizeId::Large) ? 92 : 76);
+        const int need_h = eff_lines * pc_line_h + 26 + (shown_speaker.empty() ? 0 : 12);
+        const int grad_h = std::max(base_grad_h, std::min(118, need_h));
         const int fade_top = 28;
         const int gy0 = kScreenH - grad_h - fade_top;
         const int op_mul = std::max(55, std::min(100, prefs.opacity_pct));
@@ -473,33 +483,30 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
 
         const Rgba pc_fg{30, 30, 36, 255};
         const Rgba pc_muted{128, 132, 142, 235};
-        const int tx = 86;
-        const int tw = 282;
-        const int text_y = kScreenH - grad_h + ((prefs.size == BoxSizeId::Compact) ? 14 : 20);
+        const int text_y = kScreenH - 12 - eff_lines * pc_line_h;
         if (!shown_speaker.empty()) {
-            const int sp_sz = std::max(10, font_sz - 1);
+            const int sp_sz = std::max(10, pc_font_sz - 1);
             st.draw(tx, text_y - 16, shown_speaker, {52, 54, 68, 255}, sp_sz, FontKind::Title);
         }
         if (is_end_msg) {
-            st.draw(tx, text_y, "End of converted scenario.", pc_fg, font_sz, body_kind);
-            st.draw(tx, text_y + line_h + 2, "Press Confirm for next scene, or Back for menu.",
-                    {84, 88, 104, 255}, std::max(9, font_sz - 1), body_kind);
+            st.draw(tx, text_y, "End of converted scenario.", pc_fg, pc_font_sz, pc_kind);
+            st.draw(tx, text_y + pc_line_h + 2, "Press Confirm for next scene, or Back for menu.",
+                    {84, 88, 104, 255}, std::max(9, pc_font_sz - 1), pc_kind);
         } else {
-            const auto lines = st.wrap_px(text, tw, font_sz, body_kind);
             std::size_t budget = visible_chars;
-            for (int i = 0; i < static_cast<int>(lines.size()) && i < max_lines; ++i) {
+            for (int i = 0; i < eff_lines; ++i) {
                 if (budget == 0)
                     break;
-                const std::string &full_line = lines[static_cast<std::size_t>(i)];
-                const int ly = text_y + i * line_h;
+                const std::string &full_line = wrapped_lines[static_cast<std::size_t>(i)];
+                const int ly = text_y + i * pc_line_h;
                 if (budget >= full_line.size()) {
                     budget -= full_line.size();
-                    st.draw(tx, ly, full_line, pc_fg, font_sz, body_kind);
+                    st.draw(tx, ly, full_line, pc_fg, pc_font_sz, pc_kind);
                 } else {
                     const std::size_t snap = utf8_snap_len(full_line, budget);
-                    const int clip_w = st.measure_width(full_line.substr(0, snap), font_sz, body_kind);
+                    const int clip_w = st.measure_width(full_line.substr(0, snap), pc_font_sz, pc_kind);
                     if (clip_w > 0)
-                        st.draw_clipped(tx, ly, full_line, pc_fg, clip_w, font_sz, body_kind);
+                        st.draw_clipped(tx, ly, full_line, pc_fg, clip_w, pc_font_sz, pc_kind);
                     budget = 0;
                 }
             }

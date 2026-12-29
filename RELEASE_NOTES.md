@@ -1,3 +1,13 @@
+## v0.3.8
+
+- **Fixed 4-line text clipping on PSP (`Original` style):** widened the text column (`tx=52`, `tw=316` clear of the chevron and `SKIP`/`AUTO`), anchored lines upward from a safe `12px` bottom margin, and dynamically expanded the feathered white gradient band so 3–5 line paragraphs never clip off the bottom of the PSP screen.
+- **Matched PC sans-serif typography:** `Original` style now renders with **`Open Sans`** (`FontKind::Body`) matching `totono_en.exe`.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.8`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.7
 
 - Fixed `Optional Add-Ons` copy-paste strings (`453 Scenes` → **`671 Scenes`**, `vo.ypf` → **`voice.npk`**).
