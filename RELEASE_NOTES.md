@@ -1,3 +1,12 @@
+## v0.2.22
+
+- Customized **Backlog** overlay palette (dark plum/rose/sky & light `Sakura Daylight`), replacing the inherited `euphoria` blue.
+- Includes the fixed `--scripts-only` `/cg/` sprite classification in `tools/build_totono_data.py` (`OP_CHAR = 2,998`).
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.21
 
 - Windows Setup launcher now self-updates in place (downloads `.exe.new`, swaps via `.bat`, and relaunches automatically instead of downloading side-by-side or opening GitHub).
