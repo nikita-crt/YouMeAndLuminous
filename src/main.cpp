@@ -67,7 +67,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.3.6";
+constexpr const char *kVersion = "0.3.7";
 
 static std::string detect_player_name() {
 #ifdef __PSP__
@@ -2676,11 +2676,11 @@ int main(int argc, char **argv) {
                     has_voices ? "Voice Acting (voice.pak):   Installed"
                                : "Voice Acting (voice.pak):   Missing",
                     has_voices ? t.mint : t.gold, 11, lr::FontKind::Title);
-            st.draw(42, 124, "Full Story (453 Scenes):    Installed", t.mint, 11, lr::FontKind::Title);
+            st.draw(42, 124, "Full Story (671 Scenes):    Installed", t.mint, 11, lr::FontKind::Title);
             lr::ui_draw_lace_divider(renderer, 36, 152, 408, t.divider, t.accent);
             st.draw(38, 164, "Want voices? Run YouMeAndLuminousSetup on PC/Linux,", t.muted, 10,
                     lr::FontKind::Body);
-            st.draw(38, 182, "check Voices (vo.ypf), and run Convert & Prepare.", t.muted, 10,
+            st.draw(38, 182, "check Voices (voice.npk), and run Convert & Prepare.", t.muted, 10,
                     lr::FontKind::Body);
             st.draw(38, 202, "Your saves & settings will stay 100% safe!", t.mint, 10, lr::FontKind::Body);
             draw_footer_icons(renderer, {

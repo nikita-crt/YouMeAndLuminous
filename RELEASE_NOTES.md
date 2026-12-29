@@ -1,3 +1,12 @@
+## v0.3.7
+
+- Fixed `Optional Add-Ons` copy-paste strings (`453 Scenes` → **`671 Scenes`**, `vo.ypf` → **`voice.npk`**).
+- Synced `kVersion` and `APP_VERSION` to **`0.3.7`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.6
 
 - Synced `kVersion` and installer `APP_VERSION` to **`0.3.6`**.
