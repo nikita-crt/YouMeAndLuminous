@@ -198,6 +198,8 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
     ui_hidden_ = false;
     blackout_ = false;
     tone_type_.clear();
+    crt_active_ = false;
+    retro_box_active_ = false;
     if (start_pc == 0) {
         clear_char_textures();
         clear_prev_bg();
@@ -406,7 +408,8 @@ void VnEngine::run_until_pause() {
             break;
         case OP_ZOOM:
             if (textbox_prefs_.screen_effects && ins.args.size() >= 2) {
-                const float z0 = std::max(50, std::atoi(str(ins.args[0]).c_str())) / 100.f;
+                const int raw_z0 = std::atoi(str(ins.args[0]).c_str());
+                const float z0 = (raw_z0 <= 0) ? cam_zoom_to_ : (std::max(50, raw_z0) / 100.f);
                 const float z1 = std::max(50, std::atoi(str(ins.args[1]).c_str())) / 100.f;
                 const int ms = ins.args.size() >= 3 ? std::atoi(str(ins.args[2]).c_str()) : 750;
                 cam_zoom_from_ = z0;
@@ -424,10 +427,13 @@ void VnEngine::run_until_pause() {
                     loading_start_ = last_elapsed_;
                     loading_dur_ = std::max(0.2f, static_cast<float>(ms > 0 ? ms : 1300) / 1000.f);
                 } else if (fx == "crt_on") {
-                    tone_type_ = "crt";
+                    crt_active_ = true;
                 } else if (fx == "crt_off") {
-                    if (tone_type_ == "crt")
-                        tone_type_.clear();
+                    crt_active_ = false;
+                } else if (fx == "retro_on") {
+                    retro_box_active_ = true;
+                } else if (fx == "retro_off") {
+                    retro_box_active_ = false;
                 }
             }
             break;

@@ -526,6 +526,8 @@ void VnEngine::capture_rollback() {
     snap.bgm_name = bgm_name_;
     snap.env_se_name = env_se_name_;
     snap.tone_type = tone_type_;
+    snap.crt_active = crt_active_;
+    snap.retro_box_active = retro_box_active_;
     snap.flags = flags_;
     for (const CharSlot &c : chars_) {
         if (!c.leaving)
@@ -548,6 +550,8 @@ bool VnEngine::restore_snapshot(const RollbackSnapshot &snap) {
     line_ = snap.line;
     blackout_ = snap.blackout;
     tone_type_ = snap.tone_type;
+    crt_active_ = snap.crt_active;
+    retro_box_active_ = snap.retro_box_active;
     if (!snap.bg_name.empty())
         set_bg(snap.bg_name, false);
     clear_char_textures();
@@ -919,6 +923,8 @@ bool VnEngine::jump_to_cg(const std::string &cg_stem) {
     flash_active_ = false;
     blackout_ = false;
     tone_type_.clear();
+    crt_active_ = false;
+    retro_box_active_ = false;
     cam_from_x_ = cam_from_y_ = cam_to_x_ = cam_to_y_ = 0;
     cam_start_ = -1.f;
     if (!load_scenario(it->second.first, 0, false))

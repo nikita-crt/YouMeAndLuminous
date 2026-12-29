@@ -812,7 +812,8 @@ def compile_scene(
                     ms = nums[0]
                 if len(nums) >= 2 and 50 <= nums[1] <= 300:
                     to_pct = nums[1]
-                from_pct = 100 if to_pct >= 100 else 118
+                # -1 sentinel: continue smoothly from the engine's current zoom level
+                from_pct = -1
                 ops.append((OP_ZOOM, [st.intern(str(from_pct)), st.intern(str(to_pct)), st.intern(str(ms))]))
             elif cname == "MoveCameraN2":
                 ops.append((OP_ZOOM, [st.intern("100"), st.intern("116"), st.intern("900")]))
@@ -828,7 +829,7 @@ def compile_scene(
                 ops.append((OP_TONE, [st.intern("")]))
             elif cname == "MetaSceneStart":
                 ops.append((OP_FX, [st.intern("meta_loading"), st.intern("1300")]))
-                ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
+                ops.append((OP_FX, [st.intern("retro_on"), st.intern("0")]))
             elif cname == "MetaSceneChange":
                 phase = str(args[0]) if args else ""
                 ms = 900
@@ -838,10 +839,8 @@ def compile_scene(
                         break
                 if phase == "Close":
                     ops.append((OP_FX, [st.intern("meta_loading"), st.intern(str(ms))]))
-                elif phase == "Open":
-                    ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
             elif cname in ("MetaSceneChangeDelete", "MetaSceneEnd"):
-                ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
+                ops.append((OP_FX, [st.intern("retro_off"), st.intern("0")]))
             elif cname == "WorldReCreateAccess":
                 ms = 2000
                 for a in args:

@@ -85,7 +85,7 @@ void VnEngine::render_choices(float elapsed) const {
     const int count = static_cast<int>(pending_choices_.size());
 
     // Miyuki's retro pink-bordered "Select" quiz box (matches PC screenshot)
-    const bool is_quiz = (tone_type_ == "retro" || tone_type_ == "crt" || line_.rfind("Q. ", 0) == 0);
+    const bool is_quiz = (retro_box_active_ || tone_type_ == "retro" || line_.rfind("Q. ", 0) == 0);
     if (is_quiz) {
         const int bw = 420;
         const int row_h = 20;
@@ -756,7 +756,8 @@ void VnEngine::render(float elapsed, bool paused) {
         fill(renderer_, 0, 0, kScreenW, kScreenH, 112, 78, 38, 68);
     } else if (tone_type_ == "negative" || tone_type_ == "mono_negative") {
         fill(renderer_, 0, 0, kScreenW, kScreenH, 22, 18, 56, 108);
-    } else if (tone_type_ == "crt" && textbox_prefs_.screen_effects) {
+    }
+    if (crt_active_ && textbox_prefs_.screen_effects) {
         // Distinct phosphor tint + crisp scanlines visible on real PSP LCDs
         fill(renderer_, 0, 0, kScreenW, kScreenH, 8, 28, 38, 62);
         // Horizontal CRT scanlines every 2 px
@@ -985,7 +986,7 @@ void VnEngine::render(float elapsed, bool paused) {
                                : get_theme(light_theme_ ? ThemeId::SoraSky8Bit : ThemeId::NightRabbit);
     const bool in_transition = (bg_fade_active_ || trans_active_ || loading_active_);
     if (!in_transition) {
-        g_totono_retro_box = (tone_type_ == "retro" || tone_type_ == "crt");
+        g_totono_retro_box = (retro_box_active_ || tone_type_ == "retro");
         draw_styled_textbox(renderer_, theme, textbox_prefs_, speaker_, line_, elapsed,
                             waiting_ && line_fully_shown_, ended_, vis_chars);
         g_totono_retro_box = false;

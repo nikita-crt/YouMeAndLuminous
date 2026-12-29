@@ -74,6 +74,8 @@ struct RollbackSnapshot {
     std::string bgm_name;
     std::string env_se_name;
     std::string tone_type;
+    bool crt_active{};
+    bool retro_box_active{};
     std::set<int> flags;
     std::vector<SnapshotChar> chars;
 };
@@ -378,6 +380,8 @@ class VnEngine {
     float shake_start_{-1.f}, shake_dur_{0.35f};
     int shake_amp_{0};
     std::string tone_type_;
+    bool crt_active_{};
+    bool retro_box_active_{};
 
     // Flash & Totono loading/glitch/CRT transition effects
     SDL_Color flash_color_{255, 255, 255, 255};

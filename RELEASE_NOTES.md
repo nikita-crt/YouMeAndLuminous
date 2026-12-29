@@ -1,3 +1,18 @@
+## v0.3.9
+
+- **Decoupled CRT filter (`crt_active_`) from 4th-wall retro box (`retro_box_active_`):**
+  - `MetaSceneStart` now emits `retro_on` instead of forcing `crt_on`.
+  - `MetaSceneChange("Open")` no longer forces `crt_off` prematurely.
+  - `MetaSceneEnd` / `MetaSceneChangeDelete` emit `retro_off`.
+  - CRT scanlines/phosphor overlay are now driven exclusively by `GameFilterTes` and `WorldReCreateNoizSet`/`Delete`, and can coexist cleanly with tone filters.
+  - Both flags are preserved in rollback snapshots and reset on scenario load / CG jump.
+- **Continuous `Scale` (`OP_ZOOM`) chaining:** `sq_compile.py` now emits `-1` as the `from_pct` sentinel so `OP_ZOOM` smoothly interpolates from the current `cam_zoom_to_` instead of jumping to `100%` or `118%`.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.9`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.8
 
 - **Fixed 4-line text clipping on PSP (`Original` style):** widened the text column (`tx=52`, `tw=316` clear of the chevron and `SKIP`/`AUTO`), anchored lines upward from a safe `12px` bottom margin, and dynamically expanded the feathered white gradient band so 3–5 line paragraphs never clip off the bottom of the PSP screen.
