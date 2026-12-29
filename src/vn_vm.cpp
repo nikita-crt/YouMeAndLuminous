@@ -430,9 +430,53 @@ void VnEngine::phone_press() {
         if (!phone_digits_.empty())
             phone_digits_.pop_back();
     } else if (phone_sel_ == 13) {
-        const std::string dialed = phone_digits_.empty() ? "(empty)" : phone_digits_;
+        const std::string dialed = phone_digits_;
+        const std::string cur_sc = lower_str(current_scenario_);
+        if (cur_sc == "a0113t") {
+            if (dialed == "99905140514") {
+                phone_open_ = false;
+                show_toast("Connected!", 1.4f);
+                load_scenario("a0113v", 0);
+                save_progress();
+                return;
+            }
+            if (dialed == "99905230523") {
+                phone_open_ = false;
+                show_toast("Connected!", 1.4f);
+                load_scenario("a0113w", 0);
+                save_progress();
+                return;
+            }
+            if (dialed == "99956116886") {
+                phone_open_ = false;
+                show_toast("Connected!", 1.4f);
+                load_scenario("a0113x", 0);
+                save_progress();
+                return;
+            }
+            if (!dialed.empty()) {
+                phone_digits_.clear();
+                show_toast("No answer...", 1.4f);
+                return;
+            }
+        } else if (cur_sc == "e3424a") {
+            if (dialed == "05140514") {
+                phone_open_ = false;
+                show_toast("Connected!", 1.4f);
+                load_scenario("e3424h", 0);
+                save_progress();
+                return;
+            }
+            if (dialed.rfind("999", 0) == 0) {
+                phone_open_ = false;
+                show_toast("Calling " + dialed + "...", 1.6f);
+                load_scenario("e3425", 0);
+                save_progress();
+                return;
+            }
+        }
         phone_open_ = false;
-        show_toast("Calling " + dialed + "...", 1.6f);
+        show_toast(dialed.empty() ? "Hung up." : ("Calling " + dialed + "..."), 1.6f);
         run_until_pause();
         save_progress();
     } else {

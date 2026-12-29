@@ -1,3 +1,14 @@
+## v0.2.19
+
+- Wired all real Totono phone number branches inside `OP_PHONE` (`phone_press()`):
+  - **`a0113t` (Aoi's phone):** dialing **`99905140514`**, **`99905230523`**, or **`99956116886`** now jumps directly to its real target scene (`a0113v`, `a0113w`, `a0113x`); other numbers show `"No answer..."` so you can retry.
+  - **`e3424a` (Miyuki's phone):** dialing **`05140514`** branches directly to `e3424h` (and `999*` continues to `e3425`).
+- No script rebuild required for this update — just update `EBOOT.PBP` via **Luminous Hub**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.18
 
 - Fixed the 1-frame Auto Mode text flicker when advancing to the next line.
