@@ -296,15 +296,53 @@ std::vector<std::string> SoftText::wrap_px(const std::string &text, int max_w, i
         while (j < text.size() && text[j] != ' ' && text[j] != '\n')
             ++j;
         const std::string word = text.substr(i, j - i);
+        auto push_long_word = [&](const std::string &w) {
+            std::size_t pos = 0;
+            while (pos < w.size()) {
+                std::size_t end = pos;
+                std::size_t last_fit = pos;
+                while (end < w.size()) {
+                    std::size_t next = end + 1;
+                    while (next < w.size() && (static_cast<unsigned char>(w[next]) & 0xC0u) == 0x80u)
+                        ++next;
+                    if (measure_width(w.substr(pos, next - pos), size, kind) <= max_w) {
+                        last_fit = next;
+                        end = next;
+                    } else {
+                        break;
+                    }
+                }
+                if (last_fit == pos) {
+                    std::size_t next = pos + 1;
+                    while (next < w.size() && (static_cast<unsigned char>(w[next]) & 0xC0u) == 0x80u)
+                        ++next;
+                    last_fit = next;
+                }
+                if (last_fit < w.size()) {
+                    lines.push_back(w.substr(pos, last_fit - pos));
+                    pos = last_fit;
+                } else {
+                    cur = w.substr(pos, last_fit - pos);
+                    break;
+                }
+            }
+        };
         if (cur.empty()) {
-            cur = word;
+            if (max_w > 0 && measure_width(word, size, kind) > max_w)
+                push_long_word(word);
+            else
+                cur = word;
         } else {
             const std::string candidate = cur + " " + word;
             if (measure_width(candidate, size, kind) <= max_w) {
                 cur = candidate;
             } else {
                 lines.push_back(cur);
-                cur = word;
+                cur.clear();
+                if (max_w > 0 && measure_width(word, size, kind) > max_w)
+                    push_long_word(word);
+                else
+                    cur = word;
             }
         }
         i = j;

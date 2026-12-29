@@ -1,3 +1,12 @@
+## v0.3.12
+
+- **Hard-break for long unbroken tokens (`SoftText::wrap_px`):** added UTF-8-safe character-level line breaking when a single token exceeds `max_w`.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.12`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.11
 
 - **Authentic `TotonoPhone` smartphone styling:** redesigned `render_phone()` in `src/vn_render.cpp` to match the PC game's matte charcoal body (`rgb(44, 49, 49)`), deep teal-blue flat keypad (`rgb(28, 73, 103)`), sage-mint Call button (`rgb(114, 172, 152)`), dark Back/Del keys (`rgb(26, 26, 26)`), and `152×260` proportions (no copyrighted assets bundled).
