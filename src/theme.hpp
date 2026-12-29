@@ -124,6 +124,7 @@ struct TextBoxPrefs {
     int vol_bgm{80};
     int vol_sfx{85};
     int vol_voice{95};
+    bool music_player_pc{false}; // false=Luminous styled player, true=PC Remaster minimalist 3-column player
 };
 
 struct TextBoxPalette {

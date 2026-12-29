@@ -414,6 +414,7 @@ void save_ui_prefs(const std::string &data_dir, ThemeId theme, bool animate_bg, 
     out << "vol_bgm=" << box.vol_bgm << '\n';
     out << "vol_sfx=" << box.vol_sfx << '\n';
     out << "vol_voice=" << box.vol_voice << '\n';
+    out << "music_player_pc=" << (box.music_player_pc ? 1 : 0) << '\n';
     out << "ctrl_confirm=" << static_cast<int>(ctrl.confirm) << '\n';
     out << "ctrl_cancel=" << static_cast<int>(ctrl.cancel) << '\n';
     out << "ctrl_hide_ui=" << static_cast<int>(ctrl.hide_ui) << '\n';
@@ -490,6 +491,8 @@ void load_ui_prefs(const std::string &data_dir, ThemeId &theme, bool &animate_bg
             box.show_quick_bar = (std::atoi(line.c_str() + 15) != 0);
         } else if (line.rfind("show_status_pill=", 0) == 0) {
             box.show_status_pill = (std::atoi(line.c_str() + 17) != 0);
+        } else if (line.rfind("music_player_pc=", 0) == 0) {
+            box.music_player_pc = (std::atoi(line.c_str() + 16) != 0);
         } else if (line.rfind("vol_master=", 0) == 0) {
             box.vol_master = std::max(0, std::min(100, std::atoi(line.c_str() + 11)));
         } else if (line.rfind("vol_bgm=", 0) == 0) {

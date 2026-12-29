@@ -1719,9 +1719,13 @@ int main(int argc, char **argv) {
                     if (n > 0 && (pressed & kBtnStart)) {
                         const lr::MuseumEntry &entry = *items[static_cast<std::size_t>(music_state.sel)];
                         // Show immediate status feedback while streaming .ogg -> PSP-XMB-native .wav.
-                        lr::render_music_player_2000s(renderer, museum, vn, music_state, elapsed,
-                                                      theme_id == lr::ThemeId::SoraSky8Bit,
-                                                      "Saving WAV to Music...");
+                        if (box_prefs.music_player_pc)
+                            lr::render_music_player_pc(renderer, museum, vn, music_state, elapsed,
+                                                       "Saving WAV to Music...");
+                        else
+                            lr::render_music_player_2000s(renderer, museum, vn, music_state, elapsed,
+                                                          theme_id == lr::ThemeId::SoraSky8Bit,
+                                                          "Saving WAV to Music...");
                         SDL_RenderPresent(renderer);
 #ifdef __PSP__
                         make_dir_simple("ms0:/MUSIC");
@@ -1835,7 +1839,7 @@ int main(int argc, char **argv) {
             if (pressed & act_back)
                 screen = settings_return_screen;
         } else if (screen == Screen::TextBoxSettings) {
-            constexpr int kBoxRows = 21;
+            constexpr int kBoxRows = 22;
             if (pressed & kBtnUp)
                 box_sel = (box_sel + kBoxRows - 1) % kBoxRows;
             if (pressed & kBtnDown)
@@ -1910,6 +1914,9 @@ int main(int argc, char **argv) {
                     break;
                 case 20:
                     box_prefs.vol_voice = step_vol(box_prefs.vol_voice);
+                    break;
+                case 21:
+                    box_prefs.music_player_pc = !box_prefs.music_player_pc;
                     break;
                 default:
                     break;
@@ -2196,8 +2203,11 @@ int main(int argc, char **argv) {
 
         if (screen == Screen::Room && museum_sel == kRoomMusic) {
             const std::string mtoast = (elapsed < gallery_toast_until) ? gallery_toast : std::string();
-            lr::render_music_player_2000s(renderer, museum, vn, music_state, elapsed,
-                                          theme_id == lr::ThemeId::SoraSky8Bit, mtoast);
+            if (box_prefs.music_player_pc)
+                lr::render_music_player_pc(renderer, museum, vn, music_state, elapsed, mtoast);
+            else
+                lr::render_music_player_2000s(renderer, museum, vn, music_state, elapsed,
+                                              theme_id == lr::ThemeId::SoraSky8Bit, mtoast);
             SDL_RenderPresent(renderer);
             SDL_Delay(16);
             continue;
@@ -2674,7 +2684,7 @@ int main(int argc, char **argv) {
                                           },
                                           t.footer_text, 10, 8);
 
-            constexpr int kTotalRows = 21;
+            constexpr int kTotalRows = 22;
             constexpr int kVisRows = 4;
             lr::clamp_scroll(box_sel, box_scroll, kTotalRows, kVisRows);
 
@@ -2786,6 +2796,10 @@ int main(int argc, char **argv) {
                     std::snprintf(buf, sizeof buf, "%d%%", box_prefs.vol_voice);
                     draw_slider_row(renderer, 22, ry, 428, 22, "Voice Volume", "0%", buf, box_prefs.vol_voice,
                                     0, 100, sel, t.mint);
+                    break;
+                case 21:
+                    draw_toggle_row(renderer, 22, ry, 428, 22, "Music Player: PC Original",
+                                    box_prefs.music_player_pc, sel, t.accent);
                     break;
                 default:
                     break;

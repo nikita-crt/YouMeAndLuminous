@@ -672,4 +672,145 @@ void render_music_player_2000s(SDL_Renderer *r, const Museum &museum, const VnEn
                               {234, 246, 255, 255}, 9, 8);
 }
 
+static void draw_filled_tri(SDL_Renderer *r, int x0, int y0, int x1, int y1, int x2, int y2, Col c) {
+    // Simple scanline fill for small minimalist transport/speaker icons (zero extra SDL deps).
+    const int min_y = std::min(y0, std::min(y1, y2));
+    const int max_y = std::max(y0, std::max(y1, y2));
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+    for (int y = min_y; y <= max_y; ++y) {
+        int xs[3], n = 0;
+        auto edge = [&](int ax, int ay, int bx, int by) {
+            if ((ay <= y && by > y) || (by <= y && ay > y)) {
+                xs[n++] = ax + (y - ay) * (bx - ax) / (by - ay);
+            }
+        };
+        edge(x0, y0, x1, y1);
+        edge(x1, y1, x2, y2);
+        edge(x2, y2, x0, y0);
+        if (n >= 2) {
+            if (xs[0] > xs[1])
+                std::swap(xs[0], xs[1]);
+            SDL_RenderDrawLine(r, xs[0], y, xs[1], y);
+        }
+    }
+}
+
+void render_music_player_pc(SDL_Renderer *r, const Museum &museum, const VnEngine &vn,
+                            MusicPlayerState &state, float elapsed, const std::string &toast_msg) {
+    (void)elapsed;
+    SoftText &st = soft_text();
+    const auto items = state.filtered_items(museum);
+    const int n = static_cast<int>(items.size());
+    if (n > 0)
+        state.sel = std::max(0, std::min(n - 1, state.sel));
+
+    const bool playing = vn.is_audio_playing();
+    const std::string playing_name = playing ? vn.playing_label() : std::string();
+
+    // Minimalist Steam/PC Remaster light canvas
+    ui_fill(r, 0, 0, kScreenW, kScreenH, {245, 245, 245, 255});
+
+    // Top tab bar (white header + active charcoal "Music" tab + small notch triangle)
+    ui_fill(r, 0, 0, kScreenW, 24, {255, 255, 255, 255});
+    ui_fill(r, 0, 24, kScreenW, 1, {218, 218, 218, 255});
+    ui_fill(r, 34, 0, 1, 24, {226, 226, 226, 255});
+    st.draw_center(17, 6, "<", {96, 96, 96, 255}, 12, FontKind::Title);
+
+    st.draw_center(104, 6, "CG", {90, 90, 90, 255}, 10, FontKind::Title);
+    const int tab_x = 176, tab_w = 128;
+    ui_fill(r, tab_x, 0, tab_w, 24, {52, 52, 52, 255});
+    st.draw_center(tab_x + tab_w / 2, 6, "Music", {255, 255, 255, 255}, 10, FontKind::Title);
+    draw_filled_tri(r, kScreenW / 2 - 5, 24, kScreenW / 2 + 5, 24, kScreenW / 2, 29, {52, 52, 52, 255});
+
+    // Filter badge on far right
+    st.draw_center(430, 7, state.filter_label(), {120, 120, 120, 255}, 8, FontKind::Body);
+
+    // Centered minimalist transport icons (|<<  || / >  >>|)
+    const int cy = 44;
+    const Col icon_c{56, 56, 56, 255};
+    // Prev
+    ui_fill(r, 206, cy - 6, 2, 12, icon_c);
+    draw_filled_tri(r, 214, cy - 6, 214, cy + 6, 208, cy, icon_c);
+    draw_filled_tri(r, 220, cy - 6, 220, cy + 6, 214, cy, icon_c);
+    // Play / Pause
+    if (playing) {
+        ui_fill(r, 234, cy - 7, 4, 14, icon_c);
+        ui_fill(r, 242, cy - 7, 4, 14, icon_c);
+    } else {
+        draw_filled_tri(r, 235, cy - 7, 235, cy + 7, 247, cy, icon_c);
+    }
+    // Next
+    draw_filled_tri(r, 260, cy - 6, 260, cy + 6, 266, cy, icon_c);
+    draw_filled_tri(r, 266, cy - 6, 266, cy + 6, 272, cy, icon_c);
+    ui_fill(r, 272, cy - 6, 2, 12, icon_c);
+
+    // 3-column numbered tracklist (11 rows x 3 cols = 33 per page)
+    constexpr int kRowsPerCol = 11;
+    constexpr int kCols = 3;
+    constexpr int kPageSize = kRowsPerCol * kCols;
+    const int page = (n > 0) ? (state.sel / kPageSize) : 0;
+    const int page_start = page * kPageSize;
+    const int col_w = 150;
+    const int start_x = 16;
+    const int start_y = 64;
+    const int row_h = 16;
+
+    if (n == 0) {
+        st.draw_center(kScreenW / 2, 136, "No audio tracks found.", {120, 120, 120, 255}, 10, FontKind::Body);
+    } else {
+        for (int i = 0; i < kPageSize && (page_start + i) < n; ++i) {
+            const int idx = page_start + i;
+            const int col = i / kRowsPerCol;
+            const int row = i % kRowsPerCol;
+            const int x = start_x + col * col_w;
+            const int y = start_y + row * row_h;
+            const MuseumEntry &e = *items[static_cast<std::size_t>(idx)];
+            const bool is_sel = (idx == state.sel);
+            const bool is_act = (playing && e.name == playing_name);
+
+            if (is_act) {
+                // Small speaker icon in place of track number
+                ui_fill(r, x + 2, y + 5, 3, 5, {82, 82, 82, 255});
+                draw_filled_tri(r, x + 5, y + 5, x + 9, y + 2, x + 9, y + 13, {82, 82, 82, 255});
+            } else {
+                char num[12];
+                std::snprintf(num, sizeof num, "%d", idx + 1);
+                st.draw_center(x + 8, y + 2, num, {154, 154, 154, 255}, 8, FontKind::Body);
+            }
+
+            std::string label = e.name;
+            if (label.size() > 19u)
+                label = label.substr(0, 18u) + "..";
+
+            if (is_sel || is_act) {
+                const Col pill_bg = is_act ? Col{98, 98, 98, 255} : Col{124, 124, 124, 255};
+                ui_fill_round_rect(r, x + 19, y, 122, 15, 7, pill_bg);
+                st.draw(x + 26, y + 2, label, {255, 255, 255, 255}, 8, FontKind::Title);
+            } else {
+                st.draw(x + 26, y + 2, label, {44, 44, 44, 255}, 8, FontKind::Title);
+            }
+        }
+    }
+
+    if (!toast_msg.empty()) {
+        const int tw = std::max(120, st.measure_width(toast_msg, 9, FontKind::Body) + 22);
+        ui_fill_round_rect(r, (kScreenW - tw) / 2, 28, tw, 18, 9, {52, 52, 52, 238});
+        st.draw_center(kScreenW / 2, 31, toast_msg, {255, 255, 255, 255}, 9, FontKind::Body);
+    }
+
+    // Minimalist bottom hint bar
+    ui_fill(r, 0, kScreenH - 18, kScreenW, 18, {236, 236, 236, 255});
+    ui_fill(r, 0, kScreenH - 18, kScreenW, 1, {214, 214, 214, 255});
+    ui_draw_prompt_bar_center(r, kScreenW / 2, kScreenH - 9,
+                              {
+                                  {ButtonIcon::Cross, "Play"},
+                                  {ButtonIcon::Square, "Stop"},
+                                  {ButtonIcon::Triangle, "Filter"},
+                                  {ButtonIcon::Start, "WAV"},
+                                  {ButtonIcon::LR, "Room"},
+                                  {ButtonIcon::Circle, "Back"},
+                              },
+                              {78, 78, 78, 255}, 8, 8);
+}
+
 } // namespace lr
