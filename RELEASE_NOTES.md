@@ -1,3 +1,11 @@
+## v0.2.27
+
+- Added subtle haunted rose wash, CRT scanlines, and rolling tracking bar to the **`"You Me and Miyuki"`** title screen when `lock_title` or `saveload_lock` is active.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.26
 
 - Added smooth **camera zoom-in / zoom-out** transitions (`SDL_Rect` ease-out, zero extra RAM) on the door (`a1131`) and phone (`e1165`, `e1165b`) scenes.

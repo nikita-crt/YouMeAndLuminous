@@ -2222,6 +2222,17 @@ int main(int argc, char **argv) {
 
         if (screen == Screen::Main) {
             const bool meta_locked = vn.meta_state().lock_title || vn.meta_state().saveload_lock;
+            if (meta_locked) {
+                // Subtle haunted rose/CRT atmosphere during Miyuki's meta lock
+                lr::ui_fill(renderer, 0, 0, kScreenW, kScreenH, {86, 12, 34, 48});
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 42);
+                for (int sy = 0; sy < kScreenH; sy += 2) {
+                    SDL_RenderDrawLine(renderer, 0, sy, kScreenW, sy);
+                }
+                const int bar_y =
+                    static_cast<int>(std::fmod(elapsed * 32.f, static_cast<float>(kScreenH + 16))) - 8;
+                lr::ui_fill(renderer, 0, bar_y, kScreenW, 4, {255, 118, 162, 26});
+            }
             draw_title(24, 10, meta_locked ? "You Me and Miyuki" : "You Me and Luminous");
             char sub_buf[64];
             if (meta_locked) {
