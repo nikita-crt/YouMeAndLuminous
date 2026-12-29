@@ -125,9 +125,9 @@ void VnEngine::render_choices(float elapsed) const {
                                    {198, 222, 255, 255});
             }
         } else {
-            const Rgba bg = sel ? Rgba{34, 66, 102, 242} : Rgba{12, 18, 30, 234};
-            const Rgba outer = sel ? Rgba{168, 218, 255, 240} : Rgba{106, 178, 236, 200};
-            const Rgba inner = sel ? Rgba{132, 200, 250, 128} : Rgba{76, 134, 188, 96};
+            const Rgba bg = sel ? Rgba{74, 24, 48, 242} : Rgba{24, 14, 26, 234};
+            const Rgba outer = sel ? Rgba{255, 92, 138, 242} : Rgba{108, 198, 248, 208};
+            const Rgba inner = sel ? Rgba{255, 168, 198, 140} : Rgba{92, 152, 208, 104};
             ui_draw_double_card(renderer_, x, y, bw, ly.bh, 12, bg, outer, inner, {4, 6, 12, 124});
             if (sel) {
                 ui_draw_ribbon_bow(renderer_, x + 18, y + ly.bh / 2, {148, 208, 255, 240},
@@ -321,6 +321,11 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
                          const std::string &speaker, const std::string &text, float elapsed,
                          bool show_advance_prompt, bool is_end_msg, std::size_t visible_chars) {
     SoftText &st = soft_text();
+    struct BypassGuiFontGuard {
+        SoftText &s;
+        explicit BypassGuiFontGuard(SoftText &st_) : s(st_) { s.set_bypass_gui_font(true); }
+        ~BypassGuiFontGuard() { s.set_bypass_gui_font(false); }
+    } bypass_guard(st);
     const TextBoxPalette pal = resolve_textbox_palette(theme, prefs);
     const FontKind body_kind = display_font_kind(prefs.display_font);
     const Rgba line_color =
@@ -339,6 +344,10 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
         font_sz = 13;
         line_h = 17;
         max_lines = 5;
+    }
+    if (prefs.gui_font_scale >= 2) {
+        line_h += 1;
+        bh += max_lines;
     }
 
     // Hide protagonist nameplate ("Shinichi") for first-person immersion; backlog keeps the speaker.

@@ -90,6 +90,8 @@ int SoftText::eff_size(int base_size) const {
 }
 
 FontKind SoftText::eff_kind(FontKind requested) const {
+    if (bypass_gui_font_)
+        return requested;
     if (requested == FontKind::Title)
         return gui_apply_titles_ ? gui_body_kind_ : FontKind::Title;
     if (requested == FontKind::Body)

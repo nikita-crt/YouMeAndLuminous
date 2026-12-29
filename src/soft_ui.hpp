@@ -77,6 +77,7 @@ class SoftText {
     void begin_frame();
     void clear_cache();
     void set_gui_font(FontKind body_kind, int size_delta, bool apply_to_titles = false);
+    void set_bypass_gui_font(bool bypass) { bypass_gui_font_ = bypass; }
     [[nodiscard]] int gui_size_delta() const {
         return gui_size_delta_;
     }
@@ -117,6 +118,7 @@ class SoftText {
     FontKind gui_body_kind_{FontKind::Body};
     int gui_size_delta_{0};
     bool gui_apply_titles_{false};
+    bool bypass_gui_font_{false};
     std::uint32_t frame_tick_{1};
     std::map<std::pair<int, FontKind>, TTF_Font *> fonts_;
     std::map<TextCacheKey, CachedGlyph> cache_;
