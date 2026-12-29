@@ -314,6 +314,8 @@ def main() -> int:
     ap.add_argument("--game-dir", type=Path, required=True, help="Path containing *.npk archives")
     ap.add_argument("--work", type=Path, required=True, help="Output work dir (creates psp_data/)")
     ap.add_argument("--no-voices", action="store_true")
+    ap.add_argument("--scripts-only", action="store_true", help="Recompile only scripts/*.lrvn without touching media or saves")
+    ap.add_argument("--out-scripts", type=Path, default=None, help="Target scripts/ directory when using --scripts-only")
     ap.add_argument("--workers", type=int, default=max(2, os.cpu_count() or 4))
     args = ap.parse_args()
 
@@ -324,6 +326,47 @@ def main() -> int:
     print(f"Detected You and Me and Her ({edition}) NPK3 archive.")
 
     t0 = time.time()
+    if args.scripts_only:
+        known_bgm: set[str] = set()
+        known_se: set[str] = set()
+        with npk3_extract.NpkArchive(args.game_dir / "sound.npk", key) as arc:
+            for ent in arc.entries:
+                norm = ent.path.lower()
+                if not norm.endswith(".ogg"):
+                    continue
+                astem = sq_compile.ascii_stem(Path(norm).stem, is_char=False)
+                if not astem:
+                    continue
+                if norm.startswith("media/sound/bgm/"):
+                    known_bgm.add(astem)
+                elif norm.startswith("media/sound/se/"):
+                    known_se.add(astem)
+        known_voices = scan_voices(args.game_dir / "voice.npk", key)
+        known_bgs: set[str] = set()
+        known_cgs: set[str] = set()
+        known_sts: set[str] = set()
+        with npk3_extract.NpkArchive(args.game_dir / "cg.npk", key) as arc:
+            for ent in arc.entries:
+                norm = ent.path.lower().replace("\\", "/")
+                if not norm.endswith(".png"):
+                    continue
+                raw_stem = Path(norm).stem
+                if "/bg/" in norm:
+                    known_bgs.add(sq_compile.ascii_stem(raw_stem, is_char=False))
+                elif "/ev/" in norm or "/cg/" in norm:
+                    known_cgs.add(sq_compile.ascii_stem(raw_stem, is_char=False))
+                elif "/st/" in norm or "/bu/" in norm:
+                    known_sts.add(sq_compile.ascii_stem(raw_stem, is_char=True))
+        target_scripts = args.out_scripts or (out / "scripts")
+        target_scripts.mkdir(parents=True, exist_ok=True)
+        print(f"Recompiling script.npk -> {target_scripts} ...")
+        totals = build_scripts(
+            args.game_dir / "script.npk", key, target_scripts,
+            known_bgs, known_cgs, known_sts, known_bgm, known_se, known_voices,
+        )
+        print(f"SCRIPTS DONE in {time.time() - t0:.1f}s -> {target_scripts}")
+        print(totals)
+        return 0
     print("1/4 Extracting audio (sound.npk -> bgm/ + se/)...")
     known_bgm, known_se = build_audio(args.game_dir / "sound.npk", key, out / "bgm", out / "se")
     print(f"    BGM={len(known_bgm)}, SE={len(known_se)} ({time.time() - t0:.1f}s)")
