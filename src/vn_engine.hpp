@@ -375,11 +375,14 @@ class VnEngine {
     float cam_start_{-1.f}, cam_dur_{0.6f};
     std::string tone_type_;
 
-    // Flash effect
+    // Flash & Totono loading/glitch/CRT transition effects
     SDL_Color flash_color_{255, 255, 255, 255};
     float flash_start_{-1.f};
     float flash_dur_{0.35f};
     bool flash_active_{};
+    float loading_start_{-1.f};
+    float loading_dur_{1.35f};
+    bool loading_active_{};
 
     // Playback timers & HUD toast
     float last_elapsed_{};

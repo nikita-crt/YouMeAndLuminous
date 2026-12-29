@@ -608,11 +608,30 @@ void VnEngine::render(float elapsed, bool paused) {
         }
     }
 
-    // Subtle @Tone atmosphere veil
+    // Subtle @Tone atmosphere veil (incl. Totono CRT phone-video filter & sepia)
     if (tone_type_ == "monochrome") {
         fill(renderer_, 0, 0, kScreenW, kScreenH, 40, 44, 52, 86);
+    } else if (tone_type_ == "sepia") {
+        fill(renderer_, 0, 0, kScreenW, kScreenH, 112, 78, 38, 68);
     } else if (tone_type_ == "negative" || tone_type_ == "mono_negative") {
         fill(renderer_, 0, 0, kScreenW, kScreenH, 22, 18, 56, 108);
+    } else if (tone_type_ == "crt" && textbox_prefs_.screen_effects) {
+        // Cool phosphor wash
+        fill(renderer_, 0, 0, kScreenW, kScreenH, 10, 26, 36, 42);
+        // Horizontal CRT scanlines every 2 px
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 56);
+        for (int sy = 0; sy < kScreenH; sy += 2) {
+            SDL_RenderDrawLine(renderer_, 0, sy, kScreenW, sy);
+        }
+        // Slow rolling CRT tracking bar
+        const int band_y = static_cast<int>(std::fmod(elapsed * 46.f, static_cast<float>(kScreenH + 24))) - 12;
+        fill(renderer_, 0, band_y, kScreenW, 6, 178, 232, 255, 22);
+        fill(renderer_, 0, band_y + 2, kScreenW, 2, 225, 248, 255, 26);
+        // Dark inner CRT vignette border
+        fill(renderer_, 0, 0, kScreenW, 4, 4, 10, 14, 150);
+        fill(renderer_, 0, kScreenH - 4, kScreenW, 4, 4, 10, 14, 150);
+        fill(renderer_, 0, 0, 5, kScreenH, 4, 10, 14, 130);
+        fill(renderer_, kScreenW - 5, 0, 5, kScreenH, 4, 10, 14, 130);
     }
 
     if (flash_active_) {
@@ -622,6 +641,74 @@ void VnEngine::render(float elapsed, bool paused) {
         else {
             const std::uint8_t fa = static_cast<std::uint8_t>((1.0f - std::max(0.f, ft)) * 220.f);
             fill(renderer_, 0, 0, kScreenW, kScreenH, flash_color_.r, flash_color_.g, flash_color_.b, fa);
+        }
+    }
+
+    // Native "Now Loading..." glitch tile transition card (Totono phone-video cue)
+    if (loading_active_) {
+        if (!textbox_prefs_.screen_effects) {
+            loading_active_ = false;
+        } else {
+            if (loading_start_ < 0.f)
+                loading_start_ = elapsed;
+            const float lt = (elapsed - loading_start_) / std::max(0.25f, loading_dur_);
+            if (lt >= 1.0f) {
+                loading_active_ = false;
+            } else {
+                const float fade_a = (lt > 0.72f) ? ((1.0f - lt) / 0.28f) : 1.0f;
+                const std::uint8_t bg_a = static_cast<std::uint8_t>(std::max(0.f, std::min(1.f, fade_a)) * 255.f);
+                fill(renderer_, 0, 0, kScreenW, kScreenH, 0, 0, 0, bg_a);
+
+                // Segmented glowing cyan loading ring on the left
+                const int rcx = 166;
+                const int rcy = kScreenH / 2;
+                const int rad_out = 26;
+                const int rad_in = 16;
+                const int head = static_cast<int>(elapsed * 10.f) % 12;
+                for (int s = 0; s < 12; ++s) {
+                    const int dist = (head - s + 12) % 12;
+                    const float intensity = (dist == 0) ? 1.0f : std::max(0.20f, 1.0f - static_cast<float>(dist) * 0.11f);
+                    const std::uint8_t a = static_cast<std::uint8_t>(intensity * fade_a * 248.f);
+                    const float a0 = static_cast<float>(s) * (6.2831853f / 12.f);
+                    const float x0 = rcx + std::cos(a0) * rad_in;
+                    const float y0 = rcy + std::sin(a0) * rad_in;
+                    const float x1 = rcx + std::cos(a0) * rad_out;
+                    const float y1 = rcy + std::sin(a0) * rad_out;
+                    SDL_SetRenderDrawColor(renderer_, 140, 224, 255, static_cast<std::uint8_t>(a * 0.55f));
+                    SDL_RenderDrawLine(renderer_, static_cast<int>(x0), static_cast<int>(y0),
+                                       static_cast<int>(x1), static_cast<int>(y1));
+                    fill(renderer_, static_cast<int>((x0 + x1) * 0.5f) - 2,
+                         static_cast<int>((y0 + y1) * 0.5f) - 2, 5, 5, 228, 250, 255, a);
+                }
+
+                // Glowing "Now Loading..." title
+                SoftText &lst = soft_text();
+                const std::uint8_t tx_a = static_cast<std::uint8_t>(std::max(0.f, std::min(1.f, fade_a)) * 255.f);
+                lst.draw(208, rcy - 10, "Now Loading...", {118, 214, 255, static_cast<std::uint8_t>(tx_a * 0.65f)},
+                         18, FontKind::Title);
+                lst.draw(207, rcy - 11, "Now Loading...", {246, 252, 255, tx_a}, 18, FontKind::Title);
+
+                // Deterministic lightweight amber/peach/cream glitch tile shards
+                std::uint32_t seed = 0x9E3779B9u ^ (static_cast<std::uint32_t>(elapsed * 14.f) * 2654435761u);
+                for (int i = 0; i < 48; ++i) {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    const int gx = static_cast<int>(seed % kScreenW);
+                    const int gy = static_cast<int>((seed >> 9) % kScreenH);
+                    const int gw = 3 + static_cast<int>((seed >> 18) % 10);
+                    const int gh = 2 + static_cast<int>((seed >> 22) % 5);
+                    const std::uint8_t ga = static_cast<std::uint8_t>((110 + (seed & 0x7F)) * fade_a);
+                    const int pal_i = static_cast<int>((seed >> 25) % 3);
+                    if (pal_i == 0)
+                        fill(renderer_, gx, gy, gw, gh, 246, 198, 126, ga);
+                    else if (pal_i == 1)
+                        fill(renderer_, gx, gy, gw, gh, 252, 232, 192, ga);
+                    else
+                        fill(renderer_, gx, gy, gw, gh, 214, 146, 118, ga);
+                }
+                return;
+            }
         }
     }
 

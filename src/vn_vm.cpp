@@ -198,8 +198,21 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
         clear_char_textures();
         clear_prev_bg();
         flash_active_ = false;
+        loading_active_ = false;
         cam_from_x_ = cam_from_y_ = cam_to_x_ = cam_to_y_ = 0;
         cam_start_ = -1.f;
+        // Trigger Totono's signature "Now Loading..." glitch card & CRT phone-video overlay
+        // on the key phone/meta scenes (works immediately without rebuilding scripts).
+        const std::string lo = lower_str(current_scenario_);
+        if (lo == "e1165" || lo == "e1165c" || lo == "e1167d" || lo == "e2209d" || lo == "e3311" ||
+            lo == "e3512") {
+            loading_active_ = true;
+            loading_start_ = -1.f;
+            loading_dur_ = 1.35f;
+        }
+        if (lo == "e1165" || lo == "e1165c" || lo == "e1167d" || lo == "e2209d" || lo == "e3311") {
+            tone_type_ = "crt";
+        }
     }
     lines_since_autosave_ = 0;
     if (auto_run)

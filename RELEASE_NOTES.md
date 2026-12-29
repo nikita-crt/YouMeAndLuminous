@@ -1,3 +1,11 @@
+## v0.2.24
+
+- Added native **`Now Loading...` glitch tile transition card** and **`CRT` scanline phone-video overlay** (plus `sepia` tone) for **Totono**'s key phone/meta scenes (`e1165`, `e1165c`, `e1167d`, `e2209d`, `e3311`, `e3512`) — zero extra RAM/textures and no script rebuild required.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.23
 
 - Fixed Windows self-updater asset lookup to download and extract `<Game>-Windows-and-PSP.zip` (replacing `<Game>Setup.exe` + `EBOOT.PBP` in place and relaunching automatically).
