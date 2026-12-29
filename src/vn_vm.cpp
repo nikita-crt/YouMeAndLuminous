@@ -212,6 +212,8 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
         }
         if (lo == "e1165" || lo == "e1165c" || lo == "e1167d" || lo == "e2209d" || lo == "e3311") {
             tone_type_ = "crt";
+        } else if (lo == "c7111a" || lo == "e1165b") {
+            tone_type_ = "retro";
         }
     }
     lines_since_autosave_ = 0;

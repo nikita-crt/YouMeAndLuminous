@@ -1,3 +1,12 @@
+## v0.2.25
+
+- Added **Totono's retro beveled slate-gray textbox** (`#A8AEBC`) for dramatic/meta scenes (`c7111a`, `e1165b`, and `CRT` scenes) and Miyuki's **`Q. ...` quiz questions** (forest-green text).
+- Added Miyuki's pink-bordered **`Select`** quiz choice box with underlined hyperlink-style options.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.24
 
 - Added native **`Now Loading...` glitch tile transition card** and **`CRT` scanline phone-video overlay** (plus `sepia` tone) for **Totono**'s key phone/meta scenes (`e1165`, `e1165c`, `e1167d`, `e2209d`, `e3311`, `e3512`) — zero extra RAM/textures and no script rebuild required.

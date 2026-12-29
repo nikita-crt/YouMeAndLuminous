@@ -58,12 +58,71 @@ Rgba character_dialogue_color(const std::string &speaker, bool dark_bg, Rgba fal
 
 } // namespace
 
+static bool g_totono_retro_box = false;
+
+void draw_retro_bevel_rect(SDL_Renderer *r, int x, int y, int w, int h, Rgba fill_c) {
+    ui_fill(r, x, y, w, h, fill_c);
+    // 3D beveled outer rim (light top/left, dark bottom/right)
+    SDL_SetRenderDrawColor(r, 232, 234, 242, 255);
+    SDL_RenderDrawLine(r, x, y, x + w - 1, y);
+    SDL_RenderDrawLine(r, x, y, x, y + h - 1);
+    SDL_SetRenderDrawColor(r, 88, 92, 108, 255);
+    SDL_RenderDrawLine(r, x, y + h - 1, x + w - 1, y + h - 1);
+    SDL_RenderDrawLine(r, x + w - 1, y, x + w - 1, y + h - 1);
+    SDL_SetRenderDrawColor(r, 128, 134, 152, 255);
+    SDL_RenderDrawLine(r, x + 2, y + 2, x + w - 3, y + 2);
+    SDL_RenderDrawLine(r, x + 2, y + 2, x + 2, y + h - 3);
+    SDL_SetRenderDrawColor(r, 208, 212, 224, 255);
+    SDL_RenderDrawLine(r, x + 2, y + h - 3, x + w - 3, y + h - 3);
+    SDL_RenderDrawLine(r, x + w - 3, y + 2, x + w - 3, y + h - 3);
+}
+
 void VnEngine::render_choices(float elapsed) const {
     (void)elapsed;
     if (pending_choices_.empty())
         return;
     SoftText &st = soft_text();
     const int count = static_cast<int>(pending_choices_.size());
+
+    // Miyuki's retro pink-bordered "Select" quiz box (matches PC screenshot)
+    const bool is_quiz = (tone_type_ == "retro" || tone_type_ == "crt" || line_.rfind("Q. ", 0) == 0);
+    if (is_quiz) {
+        const int bw = 420;
+        const int row_h = 20;
+        const int bh = std::max(64, 18 + count * row_h);
+        const int bx = (kScreenW - bw) / 2;
+        const int by = kScreenH - bh - 12;
+
+        // Pink "Select" tab on top-right
+        const int tab_w = 112;
+        const int tab_h = 18;
+        const int tx = bx + bw - tab_w;
+        const int ty = by - tab_h;
+        ui_fill(renderer_, tx, ty, tab_w, tab_h, {220, 108, 138, 255});
+        SDL_SetRenderDrawColor(renderer_, 244, 168, 190, 255);
+        SDL_RenderDrawLine(renderer_, tx, ty, tx + tab_w - 1, ty);
+        SDL_RenderDrawLine(renderer_, tx, ty, tx, ty + tab_h - 1);
+        st.draw_center(tx + tab_w / 2, ty + 2, "Select", {255, 250, 252, 255}, 12, FontKind::Body);
+
+        // Beveled slate-gray choice box with pink border
+        ui_fill(renderer_, bx - 2, by - 2, bw + 4, bh + 4, {220, 108, 138, 255});
+        draw_retro_bevel_rect(renderer_, bx, by, bw, bh, {168, 174, 188, 250});
+
+        for (int i = 0; i < count; ++i) {
+            const bool sel = (i == choice_sel_);
+            const std::string &lbl = pending_choices_[static_cast<std::size_t>(i)].text;
+            const int ly = by + 10 + i * row_h;
+            const int tw = st.measure_width(lbl, 12, FontKind::Body);
+            const Rgba tc = sel ? Rgba{188, 42, 84, 255} : Rgba{76, 78, 118, 255};
+            st.draw(bx + 34, ly, lbl, tc, 12, FontKind::Body);
+            SDL_SetRenderDrawColor(renderer_, tc.r, tc.g, tc.b, 220);
+            SDL_RenderDrawLine(renderer_, bx + 34, ly + 15, bx + 34 + tw, ly + 15);
+            if (sel) {
+                ui_draw_diamond(renderer_, bx + 20, ly + 8, 3, {220, 74, 114, 255});
+            }
+        }
+        return;
+    }
     const int bw = 444;
     const int gap = 9;
     const int x = (kScreenW - bw) / 2;
@@ -356,6 +415,41 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
         (sp_low == "shinichi" || sp_low == "shinichi susuki") ? std::string() : speaker;
 
     if (prefs.style == BoxStyleId::Original) {
+        const bool is_quiz_q = (text.rfind("Q. ", 0) == 0);
+        if (g_totono_retro_box || is_quiz_q) {
+            // Totono retro Windows-9x beveled slate-gray slab (meta/horror scenes & Miyuki quiz)
+            bw = is_quiz_q ? 420 : 454;
+            bh = (prefs.size == BoxSizeId::Compact) ? 56 : ((prefs.size == BoxSizeId::Large) ? 86 : 70);
+            const int bx = (kScreenW - bw) / 2;
+            const int by = is_quiz_q ? 58 : (kScreenH - bh - (prefs.show_quick_bar ? 15 : 8));
+            draw_retro_bevel_rect(r, bx, by, bw, bh, {168, 174, 188, 246});
+            const Rgba fg = is_quiz_q ? Rgba{34, 102, 66, 255} : Rgba{72, 74, 114, 255};
+            const int pad_x = 24;
+            const int pad_y = 12;
+            const auto lines = st.wrap_px(text, bw - pad_x * 2, font_sz, FontKind::Body);
+            std::size_t budget = visible_chars;
+            for (int i = 0; i < static_cast<int>(lines.size()) && i < max_lines; ++i) {
+                if (budget == 0)
+                    break;
+                const std::string &full_line = lines[static_cast<std::size_t>(i)];
+                const int ly = by + pad_y + i * line_h;
+                if (budget >= full_line.size()) {
+                    budget -= full_line.size();
+                    st.draw(bx + pad_x, ly, full_line, fg, font_sz, FontKind::Body);
+                } else {
+                    const std::size_t snap = utf8_snap_len(full_line, budget);
+                    const int clip_w = st.measure_width(full_line.substr(0, snap), font_sz, FontKind::Body);
+                    if (clip_w > 0)
+                        st.draw_clipped(bx + pad_x, ly, full_line, fg, clip_w, font_sz, FontKind::Body);
+                    budget = 0;
+                }
+            }
+            if (show_advance_prompt && !is_quiz_q) {
+                const int ay = by + bh - 12 + static_cast<int>(std::sin(elapsed * 4.2f) * 1.5f);
+                ui_draw_diamond(r, bx + bw - 14, ay, 3, {72, 74, 114, 240});
+            }
+            return;
+        }
         // You and Me and Her (Nitroplus) PC style: frosted translucent milky-white box with soft rose/sky accents.
         bw = 468;
         bh = (prefs.size == BoxSizeId::Compact) ? 58 : ((prefs.size == BoxSizeId::Large) ? 90 : 74);
@@ -785,8 +879,10 @@ void VnEngine::render(float elapsed, bool paused) {
     const UiTheme &theme = (active_theme_ != nullptr)
                                ? *active_theme_
                                : get_theme(light_theme_ ? ThemeId::SoraSky8Bit : ThemeId::NightRabbit);
+    g_totono_retro_box = (tone_type_ == "retro" || tone_type_ == "crt");
     draw_styled_textbox(renderer_, theme, textbox_prefs_, speaker_, line_, elapsed,
                         waiting_ && line_fully_shown_, ended_, vis_chars);
+    g_totono_retro_box = false;
     render_quick_bar(theme);
 
     // Top-right translucent status pill (scenario + Auto/Skip + Log)
