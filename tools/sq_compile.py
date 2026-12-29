@@ -816,7 +816,20 @@ def compile_scene(
                 from_pct = -1
                 ops.append((OP_ZOOM, [st.intern(str(from_pct)), st.intern(str(to_pct)), st.intern(str(ms))]))
             elif cname == "MoveCameraN2":
-                ops.append((OP_ZOOM, [st.intern("100"), st.intern("116"), st.intern("900")]))
+                # MoveCameraN2(target, ms, tx, ty, scale_permille, ease, ...)
+                ms = args[1] if len(args) >= 2 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 800
+                tx = args[2] if len(args) >= 3 and isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 0
+                ty = args[3] if len(args) >= 4 and isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 0
+                sc = args[4] if len(args) >= 5 and isinstance(args[4], (int, float)) and not isinstance(args[4], bool) else 0
+                dur = max(80, min(8000, int(ms)))
+                dx = max(-24, min(24, int(tx * 0.045)))
+                dy = max(-20, min(20, int(ty * 0.015)))
+                ops.append((OP_CAMERA, [st.intern(str(dx)), st.intern(str(dy)), st.intern(str(dur))]))
+                if 500 <= sc <= 3000:
+                    to_pct = max(50, min(300, int(round(sc / 10.0))))
+                    ops.append((OP_ZOOM, [st.intern("-1"), st.intern(str(to_pct)), st.intern(str(dur))]))
+                elif sc == 0 and ms >= 500:
+                    ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern(str(dur))]))
             elif cname == "GameFilterTes":
                 mode = str(args[0]) if args else ""
                 if mode == "StartIn":

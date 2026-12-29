@@ -1,3 +1,12 @@
+## v0.3.10
+
+- **Real `MoveCameraN2` argument parsing (`sq_compile.py`):** all 17 calls across `function_select`, `a1131`, `e1135c`, `e1165`, `e3512`, and `e3521b` now emit real `OP_CAMERA(dx, dy, dur)` pans and continuous `OP_ZOOM(-1, to_pct, dur)` zooms/zoom-outs (from permille `scale`), including camera resets back to `(0, 0)` and `100%`.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.10`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.9
 
 - **Decoupled CRT filter (`crt_active_`) from 4th-wall retro box (`retro_box_active_`):**
