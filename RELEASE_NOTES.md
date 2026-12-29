@@ -1,3 +1,11 @@
+## v0.2.20
+
+- Replaced the inherited `Clinical White` light theme with **`Sakura Daylight`** (*Rose & sky afternoon*).
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.19
 
 - Wired all real Totono phone number branches inside `OP_PHONE` (`phone_press()`):
