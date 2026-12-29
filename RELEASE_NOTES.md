@@ -1,3 +1,14 @@
+## v0.2.28
+
+- Completed the remaining 3 PSP-safe 4th-wall equivalents for **You Me and Luminous**:
+  - **PSP Nickname / corruption:** reads the console nickname via `sceUtilityGetSystemParamString(PSP_SYSTEMPARAM_ID_STRING_NICKNAME)` (fallback to OS username / `"Player"` on PC) and displays a subtly glitched variant during meta-locked states (`"For <name> · Just Miyuki"`).
+  - **Safe fake crash / reboot (`Screen::FakeReboot`):** repeated Save/Load attempts while locked trigger a CRT glitch `MEMORY_OVERRIDE` reboot sequence referencing the player's nickname and safely returning to the title screen without crashing or exiting the EBOOT.
+  - **Recovered hint note (`data/MIYUKI.txt`):** automatically writes a harmless original atmospheric note to `<data_dir>/MIYUKI.txt` during meta lock and adds a built-in reader in **Digital Museum → Stats**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.27
 
 - Added subtle haunted rose wash, CRT scanlines, and rolling tracking bar to the **`"You Me and Miyuki"`** title screen when `lock_title` or `saveload_lock` is active.

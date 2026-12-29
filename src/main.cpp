@@ -41,6 +41,7 @@
 #include <pspctrl.h>
 #include <pspkernel.h>
 #include <psppower.h>
+#include <psputility.h>
 #include <atomic>
 static std::atomic<bool> g_psp_resumed{false};
 static int psp_power_callback(int, int power_info, void *) {
@@ -67,6 +68,22 @@ namespace {
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
 constexpr const char *kVersion = "0.2.10";
+
+static std::string detect_player_name() {
+#ifdef __PSP__
+    char nick[128] = {};
+    if (sceUtilityGetSystemParamString(PSP_SYSTEMPARAM_ID_STRING_NICKNAME, nick, sizeof(nick)) == 0 &&
+        nick[0] != '\0') {
+        return std::string(nick);
+    }
+#else
+    if (const char *u = std::getenv("USER"); u && u[0] != '\0')
+        return std::string(u);
+    if (const char *u = std::getenv("USERNAME"); u && u[0] != '\0')
+        return std::string(u);
+#endif
+    return "Player";
+}
 
 // Lightweight crash log + unclean-exit breadcrumb (works on PSP, Linux & Windows).
 // Keeps crash.log at <data_dir>/crash.log and tracks last state in <data_dir>/last_session.txt.
@@ -324,7 +341,8 @@ enum class Screen {
     ExtrasNotice,
     Settings,
     TextBoxSettings,
-    ControlsSettings
+    ControlsSettings,
+    FakeReboot
 };
 
 struct FlowNode {
@@ -914,9 +932,17 @@ void render_stats_room(SDL_Renderer *r, const lr::Museum &museum, const lr::VnEn
     stat_pair(248, 172, "Collection", buf, t.text);
 
     lr::ui_draw_lace_divider(r, 34, 196, 412, t.divider, t.pearl);
-    st.draw_center(kScreenW / 2, 205,
-                   "PC source: Nitroplus NPK3 (.npk)  ·  script · cg · sound · voice · dx", t.muted, 9,
-                   lr::FontKind::Body);
+    const bool has_note =
+        vn.meta_state().hint_file_written || vn.meta_state().lock_title || vn.meta_state().saveload_lock;
+    if (has_note) {
+        st.draw_center(kScreenW / 2, 205,
+                       "Found file: data/MIYUKI.txt  ·  Press Confirm to Read", t.accent, 10,
+                       lr::FontKind::Body);
+    } else {
+        st.draw_center(kScreenW / 2, 205,
+                       "PC source: Nitroplus NPK3 (.npk)  ·  script · cg · sound · voice · dx", t.muted, 9,
+                       lr::FontKind::Body);
+    }
 }
 
 void render_scripts_room(SDL_Renderer *r, const RoomInfo &room, const lr::Museum &museum) {
@@ -992,6 +1018,11 @@ int main(int argc, char **argv) {
 
     init_crash_logger(data_dir);
     lr::VnEngine vn(renderer, data_dir);
+    vn.meta_state().set_player_name(detect_player_name());
+    if ((vn.meta_state().saveload_lock || vn.meta_state().lock_title) &&
+        !vn.meta_state().hint_file_written) {
+        vn.meta_state().write_hint_note();
+    }
     vn.set_theme(g_theme);
     vn.set_textbox_prefs(box_prefs);
     vn.set_controls_prefs(ctrl_prefs);
@@ -1028,6 +1059,8 @@ int main(int argc, char **argv) {
     int pause_sel = 0;
     int slot_sel = 0;
     int slot_page = 0;
+    bool showing_hint_note = false;
+    float fake_reboot_timer = 0.f;
     bool save_mode = false;
     GalleryCat gallery_cat = GalleryCat::AllCg;
     bool gallery_grid = true;
@@ -1149,6 +1182,8 @@ int main(int argc, char **argv) {
             return "TextBoxSettings";
         case Screen::ControlsSettings:
             return "ControlsSettings";
+        case Screen::FakeReboot:
+            return "FakeReboot";
         }
         return "Unknown";
     };
@@ -1536,6 +1571,12 @@ int main(int argc, char **argv) {
                         vn.play_meta_voice(rx.first);
                         save_toast = rx.second;
                         save_toast_until = elapsed + 4.5f;
+                        if (vn.meta_state().should_trigger_fake_reboot()) {
+                            vn.meta_state().mark_fake_reboot();
+                            vn.meta_state().write_hint_note();
+                            fake_reboot_timer = 3.2f;
+                            switch_screen(Screen::FakeReboot);
+                        }
                     } else if (vn.save_slot(active_slot)) {
                         save_toast = "Saved to Slot " + std::to_string(active_slot) + "!";
                         save_toast_until = elapsed + 2.0f;
@@ -1545,6 +1586,12 @@ int main(int argc, char **argv) {
                     vn.play_meta_voice(rx.first);
                     save_toast = rx.second;
                     save_toast_until = elapsed + 4.5f;
+                    if (vn.meta_state().should_trigger_fake_reboot()) {
+                        vn.meta_state().mark_fake_reboot();
+                        vn.meta_state().write_hint_note();
+                        fake_reboot_timer = 3.2f;
+                        switch_screen(Screen::FakeReboot);
+                    }
                 } else {
                     vn.stop_audio();
                     vn.restore_vram();
@@ -1648,6 +1695,10 @@ int main(int argc, char **argv) {
                     museum.fullscreen_ = false;
                     zoom_hide_hud = false;
                 }
+            } else if (showing_hint_note) {
+                if (pressed & (act_ok | act_back)) {
+                    showing_hint_note = false;
+                }
             } else {
                 if (pressed & act_back) {
                     if (museum_sel == kRoomMusic)
@@ -1657,6 +1708,18 @@ int main(int argc, char **argv) {
                     switch_room(-1);
                 } else if (pressed & kBtnR) {
                     switch_room(1);
+                } else if (museum_sel == kRoomStats &&
+                           (vn.meta_state().hint_file_written || vn.meta_state().lock_title ||
+                            vn.meta_state().saveload_lock)) {
+                    if (pressed & act_ok) {
+                        if (!vn.meta_state().hint_file_written)
+                            vn.meta_state().write_hint_note();
+                        showing_hint_note = true;
+                    }
+                    if (pressed & kBtnLeft)
+                        switch_room(-1);
+                    if (pressed & kBtnRight)
+                        switch_room(1);
                 } else if (museum_sel == kRoomHistory) {
                     if (!movies.empty()) {
                         // Movie buttons are side-by-side: Left/Right selects movies (L/R switches rooms).
@@ -1804,6 +1867,13 @@ int main(int argc, char **argv) {
                 screen = Screen::Main;
             } else if (pressed & (act_back | act_ok)) {
                 screen = Screen::Main;
+            }
+        } else if (screen == Screen::FakeReboot) {
+            fake_reboot_timer -= 0.016f;
+            if (fake_reboot_timer <= 0.f || (pressed & (act_ok | act_back | kBtnStart))) {
+                fake_reboot_timer = 0.f;
+                vn.stop_audio();
+                switch_screen(Screen::Main);
             }
         } else if (screen == Screen::Settings) {
             constexpr int kSettingsRows = 5;
@@ -2234,9 +2304,10 @@ int main(int argc, char **argv) {
                 lr::ui_fill(renderer, 0, bar_y, kScreenW, 4, {255, 118, 162, 26});
             }
             draw_title(24, 10, meta_locked ? "You Me and Miyuki" : "You Me and Luminous");
-            char sub_buf[64];
+            char sub_buf[80];
             if (meta_locked) {
-                std::snprintf(sub_buf, sizeof sub_buf, "Just Miyuki  ·  Forever  ·  v%s", kVersion);
+                std::snprintf(sub_buf, sizeof sub_buf, "For %s  ·  Just Miyuki  ·  v%s",
+                              vn.meta_state().glitched_name().c_str(), kVersion);
             } else {
                 std::snprintf(sub_buf, sizeof sub_buf, "You and Me and Her  ·  PSP Engine v%s", kVersion);
             }
@@ -2549,6 +2620,20 @@ int main(int argc, char **argv) {
                 };
             } else if (museum_sel == kRoomStats) {
                 render_stats_room(renderer, museum, vn, accent);
+                if (showing_hint_note) {
+                    lr::ui_fill(renderer, 0, 0, kScreenW, kScreenH, {12, 8, 16, 175});
+                    lr::ui_draw_double_card(renderer, 46, 26, 388, 220, 12, {22, 14, 26, 250},
+                                            {235, 110, 152, 255}, {44, 26, 48, 255}, {0, 0, 0, 140});
+                    const auto note_lines = vn.meta_state().read_hint_note_lines();
+                    int ny = 38;
+                    for (std::size_t i = 0; i < note_lines.size() && ny < 214; ++i) {
+                        const Color nc = (i < 3) ? Color{255, 150, 185, 255} : Color{236, 232, 240, 255};
+                        st.draw(64, ny, note_lines[i], nc, 10, lr::FontKind::Body);
+                        ny += 12;
+                    }
+                    st.draw_center(kScreenW / 2, 222, "data/MIYUKI.txt   ·   Press Confirm or Back to close",
+                                   {205, 170, 188, 255}, 9, lr::FontKind::Body);
+                }
             } else if (museum_sel == kRoomCollection) {
                 render_image_room(renderer, museum, museum.collection(), museum.collection_sel,
                                   museum.collection_scroll, "Collection",
@@ -2602,6 +2687,41 @@ int main(int argc, char **argv) {
                                             {bind_to_icon(ctrl_prefs.confirm), "Continue"},
                                             {lr::ButtonIcon::Square, "Don't Ask Again"},
                                         });
+        } else if (screen == Screen::FakeReboot) {
+            // PSP-safe fake crash / reboot sequence (never exits the real EBOOT)
+            lr::ui_fill(renderer, 0, 0, kScreenW, kScreenH, {10, 8, 14, 255});
+            for (int sy = 0; sy < kScreenH; sy += 2) {
+                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 68);
+                SDL_RenderDrawLine(renderer, 0, sy, kScreenW, sy);
+            }
+            const int bar_y =
+                static_cast<int>(std::fmod(elapsed * 95.f, static_cast<float>(kScreenH + 24))) - 12;
+            lr::ui_fill(renderer, 0, bar_y, kScreenW, 6, {255, 102, 152, 52});
+            // Subtle deterministic glitch blocks
+            for (int g = 0; g < 18; ++g) {
+                const int seed = static_cast<int>(elapsed * 18.f) * 37 + g * 73;
+                const int gx = (seed * 29) % kScreenW;
+                const int gy = (seed * 53) % kScreenH;
+                const int gw = 8 + (seed % 28);
+                const int gh = 2 + (seed % 6);
+                lr::ui_fill(renderer, gx, gy, gw, gh,
+                            (g % 2 == 0) ? Color{255, 110, 160, 72} : Color{210, 220, 255, 48});
+            }
+            lr::ui_draw_double_card(renderer, 44, 58, 392, 156, 8, {20, 12, 24, 236}, {255, 102, 152, 255},
+                                    {48, 22, 40, 255}, {0, 0, 0, 180});
+            st.draw(64, 76, "FATAL EXCEPTION  ::  MEMORY_OVERRIDE", {255, 118, 158, 255}, 12,
+                    lr::FontKind::Title);
+            char user_buf[96];
+            std::snprintf(user_buf, sizeof user_buf, "Target user:  %s  ->  %s",
+                          vn.meta_state().player_name.c_str(), vn.meta_state().glitched_name().c_str());
+            st.draw(64, 104, user_buf, {240, 235, 245, 255}, 11, lr::FontKind::Body);
+            st.draw(64, 126, "Recovered note written to:  data/MIYUKI.txt", {255, 198, 218, 255}, 10,
+                    lr::FontKind::Body);
+            st.draw(64, 146, "Re-initializing:  You Me and Miyuki...", {205, 195, 218, 255}, 10,
+                    lr::FontKind::Body);
+            const float prog = std::max(0.f, std::min(1.f, (3.2f - fake_reboot_timer) / 3.2f));
+            lr::ui_fill(renderer, 64, 178, 352, 12, {38, 24, 42, 255});
+            lr::ui_fill(renderer, 64, 178, static_cast<int>(352.f * prog), 12, {255, 102, 152, 255});
         } else if (screen == Screen::Settings) {
             draw_title(24, 10, "Settings");
             draw_button(renderer, 24, 48, 338, 26,

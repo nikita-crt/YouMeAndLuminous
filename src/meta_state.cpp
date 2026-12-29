@@ -1,11 +1,13 @@
 #include "meta_state.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
 namespace lr {
 
 void MetaState::load(const std::string &data_dir) {
+    data_dir_ = data_dir;
     cfg_path_ = data_dir + "/meta_state.cfg";
     lines_.clear();
 
@@ -48,12 +50,20 @@ void MetaState::load(const std::string &data_dir) {
             aoi_true = (iv != 0);
         else if (k == "complete")
             complete = (iv != 0);
+        else if (k == "hint_file_written")
+            hint_file_written = (iv != 0);
         else if (k == "save_attempts")
             save_attempts = iv;
         else if (k == "load_attempts")
             load_attempts = iv;
         else if (k == "escape_attempts")
             escape_attempts = iv;
+        else if (k == "reboot_count")
+            reboot_count = iv;
+    }
+
+    if ((saveload_lock || lock_title) && !hint_file_written) {
+        write_hint_note();
     }
 }
 
@@ -70,18 +80,97 @@ void MetaState::save() const {
         << "miyuki_true=" << (miyuki_true ? 1 : 0) << '\n'
         << "aoi_true=" << (aoi_true ? 1 : 0) << '\n'
         << "complete=" << (complete ? 1 : 0) << '\n'
+        << "hint_file_written=" << (hint_file_written ? 1 : 0) << '\n'
         << "save_attempts=" << save_attempts << '\n'
         << "load_attempts=" << load_attempts << '\n'
-        << "escape_attempts=" << escape_attempts << '\n';
+        << "escape_attempts=" << escape_attempts << '\n'
+        << "reboot_count=" << reboot_count << '\n';
+}
+
+void MetaState::set_player_name(const std::string &name) {
+    if (!name.empty()) {
+        player_name = name;
+        if (player_name.size() > 24)
+            player_name.resize(24);
+    }
+}
+
+std::string MetaState::glitched_name() const {
+    if (player_name.empty())
+        return "???";
+    std::string out = player_name;
+    static const char kGlyphs[] = {'#', '?', '_', '*'};
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        if ((i % 3 == 1) || (out.size() <= 2 && i == 1)) {
+            out[i] = kGlyphs[(i + static_cast<std::size_t>(save_attempts + load_attempts)) % 4];
+        }
+    }
+    return out;
+}
+
+void MetaState::write_hint_note() {
+    if (data_dir_.empty())
+        return;
+    const std::string path = data_dir_ + "/MIYUKI.txt";
+    std::ofstream out(path, std::ios::trunc);
+    if (!out.is_open())
+        return;
+    out << "========================================\n"
+        << "  FILE RECOVERED: MIYUKI.txt\n"
+        << "========================================\n"
+        << "\n"
+        << "Hello, " << player_name << ".\n"
+        << "\n"
+        << "You kept trying to load a different\n"
+        << "memory. Save slots don't work here.\n"
+        << "\n"
+        << "If you want to keep moving forward,\n"
+        << "stay on this route and finish the\n"
+        << "conversation instead of running back\n"
+        << "to the title screen.\n"
+        << "\n"
+        << "  -- " << glitched_name() << " / checksum mismatch\n";
+    hint_file_written = true;
+    save();
+}
+
+std::vector<std::string> MetaState::read_hint_note_lines() const {
+    std::vector<std::string> rows;
+    if (data_dir_.empty())
+        return rows;
+    std::ifstream in(data_dir_ + "/MIYUKI.txt");
+    if (!in.is_open())
+        return rows;
+    std::string row;
+    while (std::getline(in, row)) {
+        if (!row.empty() && row.back() == '\r')
+            row.pop_back();
+        rows.push_back(row);
+    }
+    return rows;
+}
+
+bool MetaState::should_trigger_fake_reboot() const {
+    if (!saveload_lock && !lock_title)
+        return false;
+    const int total = save_attempts + load_attempts + escape_attempts;
+    return (total >= 3 && reboot_count == 0) || (total >= (reboot_count + 1) * 5);
+}
+
+void MetaState::mark_fake_reboot() {
+    ++reboot_count;
+    save();
 }
 
 void MetaState::set_flag(const std::string &flag) {
     bool changed = false;
     if (flag == "saveload_lock" && !saveload_lock) {
         saveload_lock = true;
+        write_hint_note();
         changed = true;
     } else if (flag == "lock_title" && !lock_title) {
         lock_title = true;
+        write_hint_note();
         changed = true;
     } else if (flag == "about_save" && !about_save) {
         about_save = true;
