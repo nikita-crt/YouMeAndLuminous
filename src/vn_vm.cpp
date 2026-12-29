@@ -194,6 +194,11 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
     ui_hidden_ = false;
     blackout_ = false;
     tone_type_.clear();
+    const std::string sc_lo = lower_str(current_scenario_);
+    if (sc_lo == "a0113" || sc_lo == "e1165" || sc_lo == "e1165b" || sc_lo == "e1165c" ||
+        sc_lo == "e1167d" || sc_lo == "e2209d" || sc_lo == "e3311" || sc_lo == "c7111a") {
+        tone_type_ = "crt";
+    }
     if (start_pc == 0) {
         clear_char_textures();
         clear_prev_bg();
@@ -206,29 +211,26 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
         shake_start_ = -1.f;
         shake_amp_ = 0;
         // Trigger Totono's signature "Now Loading..." glitch card & CRT phone-video overlay
-        // on the key phone/meta scenes (works immediately without rebuilding scripts).
-        const std::string lo = lower_str(current_scenario_);
-        if (lo == "e1165" || lo == "e1165c" || lo == "e1167d" || lo == "e2209d" || lo == "e3311" ||
-            lo == "e3512") {
+        // on the real phone/security-camera/meta scenes verified against script.npk.
+        if (sc_lo == "a0113" || sc_lo == "e1165" || sc_lo == "e1165b" || sc_lo == "e1165c" ||
+            sc_lo == "e1167d" || sc_lo == "e2209d" || sc_lo == "e3311" || sc_lo == "e3512" ||
+            sc_lo == "c7111a") {
             loading_active_ = true;
             loading_start_ = -1.f;
             loading_dur_ = 1.35f;
         }
-        if (lo == "e1165" || lo == "e1165c" || lo == "e1167d" || lo == "e2209d" || lo == "e3311") {
-            tone_type_ = "crt";
-        } else if (lo == "c7111a" || lo == "e1165b") {
-            tone_type_ = "retro";
+        if (sc_lo == "c7111a" || sc_lo == "e1165b") {
             shake_start_ = -1.f;
-            shake_dur_ = 0.40f;
-            shake_amp_ = 5;
+            shake_dur_ = 0.42f;
+            shake_amp_ = 6;
         }
         // Signature door / phone zoom-in and zoom-out transitions
-        if (lo == "a1131") {
+        if (sc_lo == "a1131") {
             cam_zoom_from_ = 1.0f;
             cam_zoom_to_ = 1.14f;
             cam_zoom_dur_ = 1.10f;
             cam_zoom_start_ = 0.0f; // latched to elapsed on first rendered frame
-        } else if (lo == "e1165" || lo == "e1165b") {
+        } else if (sc_lo == "a0113" || sc_lo == "e1165" || sc_lo == "e1165b") {
             cam_zoom_from_ = 1.18f;
             cam_zoom_to_ = 1.0f;
             cam_zoom_dur_ = 1.25f;

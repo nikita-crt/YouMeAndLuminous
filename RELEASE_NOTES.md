@@ -1,3 +1,14 @@
+## v0.2.29
+
+- Fixed **Totono**'s `Now Loading...` glitch card, **CRT scanline overlay**, **screen shake**, and **camera zoom** triggers against the real `script.npk` scenario list:
+  - Added **`a0113`** (*first phone scene*), **`e1165b`** (*snatch phone + `MetaSceneChangeSet`*), and **`c7111a`** (*security camera `efev防犯カメラ`*).
+  - Moved `tone_type_ = "crt"` outside `if (start_pc == 0)` so resuming a mid-scene save still displays the CRT overlay.
+  - Boosted CRT phosphor wash & scanline contrast for visibility on real PSP LCD panels.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.28
 
 - Completed the remaining 3 PSP-safe 4th-wall equivalents for **You Me and Luminous**:

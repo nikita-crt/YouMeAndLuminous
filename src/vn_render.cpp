@@ -739,10 +739,10 @@ void VnEngine::render(float elapsed, bool paused) {
     } else if (tone_type_ == "negative" || tone_type_ == "mono_negative") {
         fill(renderer_, 0, 0, kScreenW, kScreenH, 22, 18, 56, 108);
     } else if (tone_type_ == "crt" && textbox_prefs_.screen_effects) {
-        // Cool phosphor wash
-        fill(renderer_, 0, 0, kScreenW, kScreenH, 10, 26, 36, 42);
+        // Distinct phosphor tint + crisp scanlines visible on real PSP LCDs
+        fill(renderer_, 0, 0, kScreenW, kScreenH, 8, 28, 38, 62);
         // Horizontal CRT scanlines every 2 px
-        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 56);
+        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 92);
         for (int sy = 0; sy < kScreenH; sy += 2) {
             SDL_RenderDrawLine(renderer_, 0, sy, kScreenW, sy);
         }
