@@ -1,3 +1,14 @@
+## v0.3.14
+
+- **PSP GPU draw-call optimization (`src/vn_render.cpp`):**
+  - Replaced the per-frame `~120` `SDL_RenderDrawLine` calls in the `Original` white feathered dialogue gradient with a single cached `1×28` texture + solid fill (**~120 → 2 draw calls/frame**, `112 B` VRAM).
+  - Replaced the per-frame `136` `SDL_RenderDrawLine` CRT scanline calls with a single cached `1×272` texture (**136 → 1 draw call/frame**, `1 KB` VRAM).
+- Synced `kVersion` and `APP_VERSION` to **`0.3.14`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.13
 
 - **Performance optimization (`src/vn_engine.cpp`):** added early-return in `VnEngine::set_char()` when the same sprite is already active at the slot (eliminating redundant `IMG_Load()`, RGBA conversion, CPU pixel scans, and VRAM uploads) plus in-memory `s_bottom_pad_cache` per sprite stem.

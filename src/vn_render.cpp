@@ -492,14 +492,35 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
         const int fade_top = 28;
         const int gy0 = kScreenH - grad_h - fade_top;
         const int op_mul = std::max(55, std::min(100, prefs.opacity_pct));
-        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-        for (int dy = 0; dy < fade_top + grad_h; ++dy) {
-            float t = (dy < fade_top) ? (static_cast<float>(dy) / static_cast<float>(fade_top)) : 1.0f;
-            t = t * t * (3.f - 2.f * t); // smoothstep feather into scene
-            const std::uint8_t a = static_cast<std::uint8_t>(std::min(252.f, t * 246.f * (op_mul / 100.f)));
-            SDL_SetRenderDrawColor(r, 255, 255, 255, a);
-            SDL_RenderDrawLine(r, 0, gy0 + dy, kScreenW, gy0 + dy);
+        static SDL_Texture *s_feather_tex = nullptr;
+        static SDL_Renderer *s_feather_ren = nullptr;
+        static int s_feather_op = -1;
+        if (s_feather_tex != nullptr && (s_feather_ren != r || s_feather_op != op_mul)) {
+            SDL_DestroyTexture(s_feather_tex);
+            s_feather_tex = nullptr;
         }
+        if (s_feather_tex == nullptr) {
+            std::uint32_t px[fade_top];
+            for (int dy = 0; dy < fade_top; ++dy) {
+                float t = static_cast<float>(dy) / static_cast<float>(fade_top);
+                t = t * t * (3.f - 2.f * t);
+                const std::uint8_t a = static_cast<std::uint8_t>(std::min(252.f, t * 246.f * (op_mul / 100.f)));
+                px[dy] = (static_cast<std::uint32_t>(a) << 24) | 0x00FFFFFFu;
+            }
+            s_feather_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, fade_top);
+            if (s_feather_tex != nullptr) {
+                SDL_UpdateTexture(s_feather_tex, nullptr, px, 4);
+                SDL_SetTextureBlendMode(s_feather_tex, SDL_BLENDMODE_BLEND);
+                s_feather_ren = r;
+                s_feather_op = op_mul;
+            }
+        }
+        if (s_feather_tex != nullptr) {
+            SDL_Rect fd{0, gy0, kScreenW, fade_top};
+            SDL_RenderCopy(r, s_feather_tex, nullptr, &fd);
+        }
+        const std::uint8_t solid_a = static_cast<std::uint8_t>(std::min(252.f, 246.f * (op_mul / 100.f)));
+        fill(r, 0, gy0 + fade_top, kScreenW, grad_h, 255, 255, 255, solid_a);
 
         const Rgba pc_fg{30, 30, 36, 255};
         const Rgba pc_muted{128, 132, 142, 235};
@@ -780,10 +801,27 @@ void VnEngine::render(float elapsed, bool paused) {
     if (crt_active_ && textbox_prefs_.screen_effects) {
         // Distinct phosphor tint + crisp scanlines visible on real PSP LCDs
         fill(renderer_, 0, 0, kScreenW, kScreenH, 8, 28, 38, 62);
-        // Horizontal CRT scanlines every 2 px
-        SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 92);
-        for (int sy = 0; sy < kScreenH; sy += 2) {
-            SDL_RenderDrawLine(renderer_, 0, sy, kScreenW, sy);
+        // Horizontal CRT scanlines every 2 px (single cached 1x272 texture = 1 draw call on PSP)
+        static SDL_Texture *s_crt_tex = nullptr;
+        static SDL_Renderer *s_crt_ren = nullptr;
+        if (s_crt_tex != nullptr && s_crt_ren != renderer_) {
+            SDL_DestroyTexture(s_crt_tex);
+            s_crt_tex = nullptr;
+        }
+        if (s_crt_tex == nullptr) {
+            std::uint32_t px[kScreenH];
+            for (int sy = 0; sy < kScreenH; ++sy)
+                px[sy] = ((sy & 1) == 0) ? (92u << 24) : 0u;
+            s_crt_tex = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, kScreenH);
+            if (s_crt_tex != nullptr) {
+                SDL_UpdateTexture(s_crt_tex, nullptr, px, 4);
+                SDL_SetTextureBlendMode(s_crt_tex, SDL_BLENDMODE_BLEND);
+                s_crt_ren = renderer_;
+            }
+        }
+        if (s_crt_tex != nullptr) {
+            SDL_Rect cd{0, 0, kScreenW, kScreenH};
+            SDL_RenderCopy(renderer_, s_crt_tex, nullptr, &cd);
         }
         // Slow rolling CRT tracking bar
         const int band_y = static_cast<int>(std::fmod(elapsed * 46.f, static_cast<float>(kScreenH + 24))) - 12;
