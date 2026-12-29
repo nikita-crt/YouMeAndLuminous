@@ -1,3 +1,13 @@
+## v0.3.2
+
+- Improved readability of the **retro CRT / meta textbox**:
+  - Boosted foreground text contrast on real PSP LCDs (`#20223E` on `#B2B8C6` slate; `#145432` for quiz questions).
+  - Added a matching beveled **speaker name tab** above the top-left of the retro textbox so speaker names remain visible during CRT/meta scenes.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.1
 
 - Fixed **CRT / phone / meta-scene start and end timing** to match PC `script.npk` exactly:

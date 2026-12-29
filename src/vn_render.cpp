@@ -422,8 +422,14 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
             bh = (prefs.size == BoxSizeId::Compact) ? 56 : ((prefs.size == BoxSizeId::Large) ? 86 : 70);
             const int bx = (kScreenW - bw) / 2;
             const int by = is_quiz_q ? 58 : (kScreenH - bh - (prefs.show_quick_bar ? 15 : 8));
-            draw_retro_bevel_rect(r, bx, by, bw, bh, {168, 174, 188, 246});
-            const Rgba fg = is_quiz_q ? Rgba{34, 102, 66, 255} : Rgba{72, 74, 114, 255};
+            draw_retro_bevel_rect(r, bx, by, bw, bh, {178, 184, 198, 248});
+            if (!is_quiz_q && !shown_speaker.empty()) {
+                const int sp_sz = std::max(10, font_sz - 1);
+                const int sw = std::max(64, st.measure_width(shown_speaker, sp_sz, FontKind::Title) + 18);
+                draw_retro_bevel_rect(r, bx, by - 19, sw, 19, {186, 192, 206, 250});
+                st.draw(bx + 9, by - 16, shown_speaker, {30, 32, 60, 255}, sp_sz, FontKind::Title);
+            }
+            const Rgba fg = is_quiz_q ? Rgba{20, 84, 50, 255} : Rgba{32, 34, 62, 255};
             const int pad_x = 24;
             const int pad_y = 12;
             const auto lines = st.wrap_px(text, bw - pad_x * 2, font_sz, FontKind::Body);
@@ -446,7 +452,7 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
             }
             if (show_advance_prompt && !is_quiz_q) {
                 const int ay = by + bh - 12 + static_cast<int>(std::sin(elapsed * 4.2f) * 1.5f);
-                ui_draw_diamond(r, bx + bw - 14, ay, 3, {72, 74, 114, 240});
+                ui_draw_diamond(r, bx + bw - 14, ay, 3, {32, 34, 62, 245});
             }
             return;
         }
