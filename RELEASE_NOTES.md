@@ -1,3 +1,11 @@
+## v0.3.6
+
+- Synced `kVersion` and installer `APP_VERSION` to **`0.3.6`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.5
 
 - Wired **real background camera pans (`Move`)** and **screen color fades/flashes (`CreateColorEXadd` / `CreateColorSPadd` / `CreateColorEX` / `CreateColorSP`)** directly from Totono's Squirrel `.nut` bytecode into **`OP_CAMERA` (27)** and **`OP_FLASH` (22)** — including the slow vertical staircase pan in `a0001` and the sunlit white door flash opening into the rooftop sky in `a0111`.
