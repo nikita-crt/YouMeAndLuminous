@@ -621,6 +621,10 @@ void VnEngine::render(float elapsed, bool paused) {
     } else if (!textbox_prefs_.screen_effects) {
         cam_zoom = 1.0f;
     }
+    if (textbox_prefs_.screen_effects && (cam_dx != 0 || cam_dy != 0)) {
+        const float min_pan_zoom = 1.02f + std::max(std::abs(cam_dx) / 220.f, std::abs(cam_dy) / 120.f);
+        cam_zoom = std::max(cam_zoom, std::min(1.32f, min_pan_zoom));
+    }
     if (textbox_prefs_.screen_effects && shake_amp_ > 0) {
         if (shake_start_ < 0.f)
             shake_start_ = elapsed;

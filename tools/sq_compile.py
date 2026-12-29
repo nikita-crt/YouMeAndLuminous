@@ -61,6 +61,7 @@ OP_ON_GLOBAL_FLAG = 19
 OP_IF = 20
 OP_JUMP = 21
 OP_FLASH = 22
+OP_CAMERA = 27
 OP_TONE = 28
 OP_PHONE = 29
 OP_META_SET = 30
@@ -772,6 +773,28 @@ def compile_scene(
                 raw_owner = str(args[0]) if args else ""
                 mode = "miyuki" if "美雪" in raw_owner else "aoi"
                 ops.append((OP_PHONE, [st.intern(mode)]))
+            elif cname == "Move":
+                target = str(args[0]) if args else ""
+                if ("背景" in target or "BG" in target.upper()) and len(args) >= 4:
+                    ms = int(args[1]) if isinstance(args[1], (int, float)) and not isinstance(args[1], bool) else 0
+                    tx = int(args[2]) if isinstance(args[2], (int, float)) and not isinstance(args[2], bool) else 512
+                    ty = int(args[3]) if isinstance(args[3], (int, float)) and not isinstance(args[3], bool) else 288
+                    if 150 <= ms <= 25000:
+                        dx = max(-24, min(24, int((tx - 512) * 0.045)))
+                        dy = max(-20, min(20, int((ty - 288) * 0.06)))
+                        ops.append((OP_CAMERA, [st.intern(str(dx)), st.intern(str(dy)), st.intern(str(min(ms, 8000)))]))
+            elif cname in ("CreateColorEXadd", "CreateColorSPadd", "CreateColorEX", "CreateColorSP"):
+                col = ""
+                for a in args:
+                    if isinstance(a, str) and a.upper() in ("WHITE", "BLACK", "RED"):
+                        col = a.upper()
+                        break
+                if col == "WHITE":
+                    ops.append((OP_FLASH, [st.intern("white"), st.intern("1200")]))
+                elif col == "RED":
+                    ops.append((OP_FLASH, [st.intern("red"), st.intern("650")]))
+                elif col == "BLACK":
+                    ops.append((OP_FLASH, [st.intern("black"), st.intern("900")]))
             elif cname == "Shake":
                 nums = [int(a) for a in args if isinstance(a, (int, float)) and not isinstance(a, bool)]
                 amp = 6

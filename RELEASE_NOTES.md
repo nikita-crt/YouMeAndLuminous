@@ -1,3 +1,12 @@
+## v0.3.5
+
+- Wired **real background camera pans (`Move`)** and **screen color fades/flashes (`CreateColorEXadd` / `CreateColorSPadd` / `CreateColorEX` / `CreateColorSP`)** directly from Totono's Squirrel `.nut` bytecode into **`OP_CAMERA` (27)** and **`OP_FLASH` (22)** — including the slow vertical staircase pan in `a0001` and the sunlit white door flash opening into the rooftop sky in `a0111`.
+- Added automatic overscan zoom guard during `OP_CAMERA` pans so no black edges ever appear on PSP.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.4
 
 - Automatically hide the **dialogue textbox and quick bar** during active **BG crossfades**, **`OP_TRANSITION` masks**, and **`Now Loading...` glitch cards** so scene transitions play cleanly uninterrupted (matching PC *You and Me and Her*).
