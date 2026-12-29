@@ -1,3 +1,22 @@
+## v0.2.18
+
+- Fixed the 1-frame Auto Mode text flicker when advancing to the next line.
+- Added **`Auto: Wait for Voice`** option in Settings (`Display, Fonts & Audio`).
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
+## v0.2.17
+
+- Fixed `Display Font` override so dialogue fonts work independently of `GUI Font`.
+- Dynamic `line_h` scaling at `x2 / X-Large` font scale for `480×272` PSP fit.
+- Customized choice selector palette (rose / sky-blue).
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 # Luminous Prohibited Release Notes
 
 ## v0.1.3
