@@ -456,64 +456,65 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
             }
             return;
         }
-        // You and Me and Her (Nitroplus) PC style: frosted translucent milky-white box with soft rose/sky accents.
-        bw = 468;
-        bh = (prefs.size == BoxSizeId::Compact) ? 58 : ((prefs.size == BoxSizeId::Large) ? 90 : 74);
-        const int bx = (kScreenW - bw) / 2;
-        const int by = kScreenH - bh - (prefs.show_quick_bar ? 15 : 4);
-        const std::uint8_t bg_a =
-            static_cast<std::uint8_t>(std::max(105, std::min(228, prefs.opacity_pct * 195 / 100)));
-        ui_fill_round_rect(r, bx, by, bw, bh, 6, {252, 248, 252, bg_a});
-        ui_stroke_round_rect(r, bx, by, bw, bh, 6, {240, 128, 168, 215});
-        ui_fill(r, bx + 4, by, bw - 8, 2, {108, 198, 248, 220});
-
-        const Rgba pc_fill{38, 30, 44, 255};
-        const Rgba pc_out{255, 255, 255, 215};
-        if (!shown_speaker.empty()) {
-            const int sp_sz = std::max(11, font_sz);
-            const int sw = std::max(74, st.measure_width(shown_speaker, sp_sz, FontKind::Title) + 20);
-            ui_fill_round_rect(r, bx, by - 20, sw, 19, 5,
-                               {254, 250, 254, static_cast<std::uint8_t>(std::min(238, bg_a + 18))});
-            ui_stroke_round_rect(r, bx, by - 20, sw, 19, 5, {240, 128, 168, 215});
-            ui_fill(r, bx + 2, by - 17, 3, 13, {108, 198, 248, 240});
-            st.draw_outlined(bx + 11, by - 17, shown_speaker, pc_fill, pc_out, sp_sz, FontKind::Title);
+        // You and Me and Her (Nitroplus) authentic PC style: full-width feathered white bottom gradient,
+        // clean dark charcoal text with generous left margin, minimalist chevron, and subtle SKIP/AUTO labels.
+        const int grad_h = (prefs.size == BoxSizeId::Compact) ? 62 : ((prefs.size == BoxSizeId::Large) ? 92 : 76);
+        const int fade_top = 28;
+        const int gy0 = kScreenH - grad_h - fade_top;
+        const int op_mul = std::max(55, std::min(100, prefs.opacity_pct));
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        for (int dy = 0; dy < fade_top + grad_h; ++dy) {
+            float t = (dy < fade_top) ? (static_cast<float>(dy) / static_cast<float>(fade_top)) : 1.0f;
+            t = t * t * (3.f - 2.f * t); // smoothstep feather into scene
+            const std::uint8_t a = static_cast<std::uint8_t>(std::min(252.f, t * 246.f * (op_mul / 100.f)));
+            SDL_SetRenderDrawColor(r, 255, 255, 255, a);
+            SDL_RenderDrawLine(r, 0, gy0 + dy, kScreenW, gy0 + dy);
         }
 
-        const int pad_x = 14;
-        const int pad_y = (prefs.size == BoxSizeId::Compact) ? 9 : 11;
+        const Rgba pc_fg{30, 30, 36, 255};
+        const Rgba pc_muted{128, 132, 142, 235};
+        const int tx = 86;
+        const int tw = 282;
+        const int text_y = kScreenH - grad_h + ((prefs.size == BoxSizeId::Compact) ? 14 : 20);
+        if (!shown_speaker.empty()) {
+            const int sp_sz = std::max(10, font_sz - 1);
+            st.draw(tx, text_y - 16, shown_speaker, {52, 54, 68, 255}, sp_sz, FontKind::Title);
+        }
         if (is_end_msg) {
-            st.draw_outlined(bx + pad_x, by + pad_y + 2, "End of converted scenario.", pc_fill, pc_out,
-                             font_sz, body_kind);
-            st.draw_outlined(bx + pad_x, by + pad_y + line_h + 4,
-                             "Press Confirm for next scene, or Back for menu.", {68, 96, 148, 255}, pc_out,
-                             std::max(10, font_sz - 1), body_kind);
+            st.draw(tx, text_y, "End of converted scenario.", pc_fg, font_sz, body_kind);
+            st.draw(tx, text_y + line_h + 2, "Press Confirm for next scene, or Back for menu.",
+                    {84, 88, 104, 255}, std::max(9, font_sz - 1), body_kind);
         } else {
-            const auto lines = st.wrap_px(text, bw - pad_x * 2 - 14, font_sz, body_kind);
+            const auto lines = st.wrap_px(text, tw, font_sz, body_kind);
             std::size_t budget = visible_chars;
             for (int i = 0; i < static_cast<int>(lines.size()) && i < max_lines; ++i) {
                 if (budget == 0)
                     break;
                 const std::string &full_line = lines[static_cast<std::size_t>(i)];
-                const int ly = by + pad_y + i * line_h;
+                const int ly = text_y + i * line_h;
                 if (budget >= full_line.size()) {
                     budget -= full_line.size();
-                    st.draw_outlined(bx + pad_x, ly, full_line, pc_fill, pc_out, font_sz, body_kind);
+                    st.draw(tx, ly, full_line, pc_fg, font_sz, body_kind);
                 } else {
                     const std::size_t snap = utf8_snap_len(full_line, budget);
                     const int clip_w = st.measure_width(full_line.substr(0, snap), font_sz, body_kind);
-                    if (clip_w > 0) {
-                        st.draw_outlined_clipped(bx + pad_x, ly, full_line, pc_fill, pc_out, clip_w, font_sz,
-                                                 body_kind);
-                    }
+                    if (clip_w > 0)
+                        st.draw_clipped(tx, ly, full_line, pc_fg, clip_w, font_sz, body_kind);
                     budget = 0;
                 }
             }
         }
         if (show_advance_prompt) {
-            const int ay = by + bh - 12 + static_cast<int>(std::sin(elapsed * 4.2f) * 1.5f);
-            ui_fill(r, bx + bw - 18, ay, 9, 2, {240, 110, 158, 240});
-            ui_fill(r, bx + bw - 15, ay + 3, 6, 2, {98, 186, 240, 235});
+            const int cx = 384;
+            const int cy = kScreenH - 22 + static_cast<int>(std::sin(elapsed * 4.0f) * 1.5f);
+            SDL_SetRenderDrawColor(r, 138, 142, 152, 235);
+            SDL_RenderDrawLine(r, cx - 5, cy - 2, cx, cy + 3);
+            SDL_RenderDrawLine(r, cx, cy + 3, cx + 5, cy - 2);
+            SDL_RenderDrawLine(r, cx - 5, cy - 1, cx, cy + 4);
+            SDL_RenderDrawLine(r, cx, cy + 4, cx + 5, cy - 1);
         }
+        st.draw(418, kScreenH - 31, "- SKIP", pc_muted, 8, FontKind::Body);
+        st.draw(418, kScreenH - 20, "- AUTO", pc_muted, 8, FontKind::Body);
         return;
     }
 

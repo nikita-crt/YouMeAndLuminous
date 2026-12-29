@@ -1,3 +1,14 @@
+## v0.3.3
+
+- Redesigned the **`Original` dialogue textbox** to match the real PC *You and Me and Her* presentation (verified side-by-side against `GE-Proton10-34`):
+  - Full-width **soft feathered white bottom gradient** (removed the rounded pink border and blue top hairline).
+  - Clean dark charcoal text (`#1E1E24`) with generous PC left margin and minimal speaker header.
+  - Added the minimalist animated **`⌄` advance chevron** and subtle **`- SKIP` / `- AUTO`** indicators on the right.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.2
 
 - Improved readability of the **retro CRT / meta textbox**:
