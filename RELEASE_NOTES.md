@@ -1,3 +1,12 @@
+## v0.2.23
+
+- Fixed Windows self-updater asset lookup to download and extract `<Game>-Windows-and-PSP.zip` (replacing `<Game>Setup.exe` + `EBOOT.PBP` in place and relaunching automatically).
+- Synced launcher `APP_VERSION` to `0.2.23`.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.22
 
 - Customized **Backlog** overlay palette (dark plum/rose/sky & light `Sakura Daylight`), replacing the inherited `euphoria` blue.

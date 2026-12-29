@@ -39,7 +39,7 @@ if str(TOOLS_DIR) not in sys.path:
 if hasattr(sys, "_MEIPASS") and sys._MEIPASS not in sys.path:
     sys.path.insert(0, sys._MEIPASS)
 
-APP_VERSION = "0.2.21"
+APP_VERSION = "0.2.23"
 GITHUB_REPO = "nikita-crt/YouMeAndLuminous"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"
@@ -587,11 +587,17 @@ def launch_gui() -> int:
                         root.after(0, _ask_and_dl_linux)
                         return
 
-                # Case 2: Running as Windows frozen EXE — download in place, swap via .bat, and relaunch.
+                # Case 2: Running as Windows frozen EXE — download *-Windows-and-PSP.zip, extract, swap via .bat, and relaunch.
                 if getattr(sys, "frozen", False) and os.name == "nt":
-                    want_name = f"{GAME_FOLDER_NAME}Setup.exe"
-                    dl_url = assets.get(want_name) or next((u for n, u in assets.items() if n.endswith(".exe") and u), "")
+                    want_zip = f"{GAME_FOLDER_NAME}-Windows-and-PSP.zip"
+                    dl_url = (
+                        assets.get(want_zip)
+                        or next((u for n, u in assets.items() if "windows" in n.lower() and n.lower().endswith(".zip") and u), "")
+                        or assets.get(f"{GAME_FOLDER_NAME}Setup.exe")
+                        or next((u for n, u in assets.items() if n.lower().endswith(".exe") and u), "")
+                    )
                     if dl_url:
+                        is_zip = dl_url.lower().endswith(".zip")
                         exe_path = Path(sys.executable).resolve()
                         tmp_new = exe_path.with_suffix(".exe.new")
                         def _ask_and_dl_win():
@@ -602,13 +608,40 @@ def launch_gui() -> int:
                                 _finish("Update Launcher", f"Update {tag} skipped.")
                                 return
                             def dl_work():
+                                upd_dir = None
                                 try:
-                                    _download_asset(
-                                        dl_url,
-                                        tmp_new,
-                                        f"{GAME_FOLDER_NAME}Setup/{APP_VERSION}",
-                                        lambda p, m: set_progress(p, m),
-                                    )
+                                    import zipfile
+                                    if is_zip:
+                                        upd_dir = Path(tempfile.mkdtemp(prefix="luminous_upd_"))
+                                        zpath = upd_dir / "update.zip"
+                                        _download_asset(
+                                            dl_url,
+                                            zpath,
+                                            f"{GAME_FOLDER_NAME}Setup/{APP_VERSION}",
+                                            lambda p, m: set_progress(p, m),
+                                        )
+                                        set_progress(0.95, f"Extracting {tag}...")
+                                        with zipfile.ZipFile(zpath, "r") as zf:
+                                            zf.extractall(upd_dir / "ext")
+                                        ext_root = upd_dir / "ext"
+                                        found_exe = next(ext_root.rglob(f"{GAME_FOLDER_NAME}Setup.exe"), None)
+                                        if found_exe is None:
+                                            found_exe = next((p for p in ext_root.rglob("*Setup*.exe")), None)
+                                        if found_exe is None:
+                                            raise RuntimeError(f"{GAME_FOLDER_NAME}Setup.exe not found inside update zip.")
+                                        shutil.copy2(found_exe, tmp_new)
+                                        found_eboot = next(ext_root.rglob("EBOOT.PBP"), None)
+                                        if found_eboot is not None:
+                                            shutil.copy2(found_eboot, exe_path.parent / "EBOOT.PBP")
+                                        shutil.rmtree(upd_dir, ignore_errors=True)
+                                        upd_dir = None
+                                    else:
+                                        _download_asset(
+                                            dl_url,
+                                            tmp_new,
+                                            f"{GAME_FOLDER_NAME}Setup/{APP_VERSION}",
+                                            lambda p, m: set_progress(p, m),
+                                        )
                                     bat = Path(tempfile.gettempdir()) / f"luminous_swap_{os.getpid()}.bat"
                                     bat.write_text(
                                         "@echo off\r\n"
@@ -633,6 +666,8 @@ def launch_gui() -> int:
                                     root.after(150, root.destroy)
                                 except Exception as exc:
                                     log(f"ERROR updating launcher: {exc}")
+                                    if upd_dir is not None:
+                                        shutil.rmtree(upd_dir, ignore_errors=True)
                                     try:
                                         if tmp_new.exists():
                                             tmp_new.unlink()
