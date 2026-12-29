@@ -201,6 +201,10 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
         loading_active_ = false;
         cam_from_x_ = cam_from_y_ = cam_to_x_ = cam_to_y_ = 0;
         cam_start_ = -1.f;
+        cam_zoom_from_ = cam_zoom_to_ = 1.f;
+        cam_zoom_start_ = -1.f;
+        shake_start_ = -1.f;
+        shake_amp_ = 0;
         // Trigger Totono's signature "Now Loading..." glitch card & CRT phone-video overlay
         // on the key phone/meta scenes (works immediately without rebuilding scripts).
         const std::string lo = lower_str(current_scenario_);
@@ -214,6 +218,21 @@ bool VnEngine::load_scenario(const std::string &stem, std::size_t start_pc, bool
             tone_type_ = "crt";
         } else if (lo == "c7111a" || lo == "e1165b") {
             tone_type_ = "retro";
+            shake_start_ = -1.f;
+            shake_dur_ = 0.40f;
+            shake_amp_ = 5;
+        }
+        // Signature door / phone zoom-in and zoom-out transitions
+        if (lo == "a1131") {
+            cam_zoom_from_ = 1.0f;
+            cam_zoom_to_ = 1.14f;
+            cam_zoom_dur_ = 1.10f;
+            cam_zoom_start_ = 0.0f; // latched to elapsed on first rendered frame
+        } else if (lo == "e1165" || lo == "e1165b") {
+            cam_zoom_from_ = 1.18f;
+            cam_zoom_to_ = 1.0f;
+            cam_zoom_dur_ = 1.25f;
+            cam_zoom_start_ = 0.0f;
         }
     }
     lines_since_autosave_ = 0;

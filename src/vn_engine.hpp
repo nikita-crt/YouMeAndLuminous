@@ -373,6 +373,10 @@ class VnEngine {
 
     int cam_from_x_{}, cam_from_y_{}, cam_to_x_{}, cam_to_y_{};
     float cam_start_{-1.f}, cam_dur_{0.6f};
+    float cam_zoom_from_{1.f}, cam_zoom_to_{1.f};
+    float cam_zoom_start_{-1.f}, cam_zoom_dur_{0.8f};
+    float shake_start_{-1.f}, shake_dur_{0.35f};
+    int shake_amp_{0};
     std::string tone_type_;
 
     // Flash & Totono loading/glitch/CRT transition effects

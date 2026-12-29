@@ -587,7 +587,7 @@ void VnEngine::render(float elapsed, bool paused) {
     if (!paused)
         tick_playtime(elapsed);
 
-    // Smooth camera pan offset
+    // Smooth camera pan, zoom & decaying screen shake
     int cam_dx = cam_to_x_, cam_dy = cam_to_y_;
     if (cam_start_ >= 0.f) {
         const float ct = (elapsed - cam_start_) / std::max(0.05f, cam_dur_);
@@ -599,11 +599,40 @@ void VnEngine::render(float elapsed, bool paused) {
             cam_dy = cam_from_y_ + static_cast<int>((cam_to_y_ - cam_from_y_) * ease);
         }
     }
+    float cam_zoom = cam_zoom_to_;
+    if (textbox_prefs_.screen_effects && cam_zoom_start_ >= 0.f) {
+        if (cam_zoom_start_ == 0.f)
+            cam_zoom_start_ = elapsed;
+        const float zt = (elapsed - cam_zoom_start_) / std::max(0.08f, cam_zoom_dur_);
+        if (zt >= 1.0f) {
+            cam_zoom_start_ = -1.f;
+        } else {
+            const float u = std::max(0.f, std::min(1.f, zt));
+            const float ease = 1.f - (1.f - u) * (1.f - u);
+            cam_zoom = cam_zoom_from_ + (cam_zoom_to_ - cam_zoom_from_) * ease;
+        }
+    } else if (!textbox_prefs_.screen_effects) {
+        cam_zoom = 1.0f;
+    }
+    if (textbox_prefs_.screen_effects && shake_amp_ > 0) {
+        if (shake_start_ < 0.f)
+            shake_start_ = elapsed;
+        const float st_t = (elapsed - shake_start_) / std::max(0.05f, shake_dur_);
+        if (st_t >= 1.0f) {
+            shake_amp_ = 0;
+            shake_start_ = -1.f;
+        } else {
+            const float decay = 1.f - std::max(0.f, st_t);
+            cam_dx += static_cast<int>(std::sin(elapsed * 62.f) * static_cast<float>(shake_amp_) * decay);
+            cam_dy += static_cast<int>(std::cos(elapsed * 54.f) * static_cast<float>(shake_amp_) * decay * 0.6f);
+        }
+    }
     const int bg_margin = (cam_dx != 0 || cam_dy != 0) ? 16 : 0;
 
     auto draw_bg_layer = [&](SDL_Texture *tex, bool is_solid, SDL_Color solid, std::uint8_t alpha) {
-        SDL_Rect full{-bg_margin + cam_dx, -bg_margin + cam_dy, kScreenW + bg_margin * 2,
-                      kScreenH + bg_margin * 2};
+        const int zw = static_cast<int>((kScreenW + bg_margin * 2) * cam_zoom);
+        const int zh = static_cast<int>((kScreenH + bg_margin * 2) * cam_zoom);
+        SDL_Rect full{(kScreenW - zw) / 2 + cam_dx, (kScreenH - zh) / 2 + cam_dy, zw, zh};
         if (!is_solid && tex != nullptr) {
             SDL_SetTextureAlphaMod(tex, alpha);
             SDL_RenderCopy(renderer_, tex, nullptr, &full);

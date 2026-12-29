@@ -1,3 +1,13 @@
+## v0.2.26
+
+- Added smooth **camera zoom-in / zoom-out** transitions (`SDL_Rect` ease-out, zero extra RAM) on the door (`a1131`) and phone (`e1165`, `e1165b`) scenes.
+- Added decaying **screen shake** on dramatic meta break moments (`c7111a`, `e1165b`).
+- Both respect the **Screen Effects** toggle in Settings.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.2.25
 
 - Added **Totono's retro beveled slate-gray textbox** (`#A8AEBC`) for dramatic/meta scenes (`c7111a`, `e1165b`, and `CRT` scenes) and Miyuki's **`Q. ...` quiz questions** (forest-green text).
