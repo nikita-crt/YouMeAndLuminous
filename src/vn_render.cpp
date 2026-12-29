@@ -216,57 +216,77 @@ void VnEngine::render_phone(float elapsed) const {
     (void)elapsed;
     SoftText &st = soft_text();
     const bool miyuki = (phone_mode_ == "miyuki");
-    const Rgba accent = miyuki ? Rgba{255, 92, 138, 255} : Rgba{108, 198, 248, 255};
-    const Rgba frame_bg = miyuki ? Rgba{26, 14, 24, 246} : Rgba{14, 20, 34, 246};
-    const Rgba screen_bg = miyuki ? Rgba{42, 22, 36, 255} : Rgba{22, 34, 54, 255};
-    const Rgba key_bg = miyuki ? Rgba{52, 28, 46, 240} : Rgba{28, 42, 68, 240};
+    // Authentic PC smartphone palette (matte charcoal body, teal-blue keys, sage-mint call button)
+    const Rgba body_bg = {44, 49, 49, 252};
+    const Rgba body_edge = {86, 94, 94, 255};
+    const Rgba screen_bg = {18, 24, 28, 255};
+    const Rgba key_bg = {28, 73, 103, 250};
+    const Rgba key_sel = {62, 128, 168, 255};
+    const Rgba call_bg = {114, 172, 152, 255};
+    const Rgba call_sel = {147, 181, 170, 255};
+    const Rgba back_bg = {26, 26, 26, 255};
+    const Rgba back_sel = {94, 94, 94, 255};
+    const Rgba owner_accent = miyuki ? Rgba{236, 134, 166, 255} : Rgba{142, 206, 224, 255};
 
-    ui_fill(renderer_, 0, 0, kScreenW, kScreenH, {6, 8, 14, 152});
+    ui_fill(renderer_, 0, 0, kScreenW, kScreenH, {4, 6, 10, 160});
 
-    const int pw = 174;
-    const int ph = 248;
+    // Proportioned to PC sma_base.png (318x576 -> 150x260 on PSP)
+    const int pw = 152;
+    const int ph = 260;
     const int px = (kScreenW - pw) / 2;
-    const int py = 12;
-    ui_draw_double_card(renderer_, px, py, pw, ph, 16, frame_bg, accent, {255, 255, 255, 90}, {0, 0, 0, 140});
+    const int py = (kScreenH - ph) / 2;
+    ui_fill_round_rect(renderer_, px + 3, py + 4, pw, ph, 14, {0, 0, 0, 145});
+    ui_fill_round_rect(renderer_, px, py, pw, ph, 14, body_bg);
+    ui_stroke_round_rect(renderer_, px, py, pw, ph, 14, body_edge);
 
-    // Display header & dialed digits
-    ui_fill_round_rect(renderer_, px + 14, py + 12, pw - 28, 16, 6, screen_bg);
-    st.draw_center(px + pw / 2, py + 14, miyuki ? "PHONE  ·  MIYUKI" : "PHONE  ·  AOI", accent, 9, FontKind::Title);
+    // Top earpiece slit
+    ui_fill_round_rect(renderer_, px + (pw - 36) / 2, py + 8, 36, 3, 2, {22, 24, 24, 255});
 
-    ui_fill_round_rect(renderer_, px + 14, py + 32, pw - 28, 30, 8, {10, 14, 22, 255});
-    ui_stroke_round_rect(renderer_, px + 14, py + 32, pw - 28, 30, 8, accent);
+    // Display screen (clean status bar + dialed number readout)
+    const int sx = px + 9;
+    const int sy = py + 17;
+    const int sw = pw - 18;
+    const int sh = 50;
+    ui_fill(renderer_, sx, sy, sw, sh, screen_bg);
+    ui_stroke_round_rect(renderer_, sx, sy, sw, sh, 2, {68, 76, 78, 255});
+    // Tiny status strip
+    ui_fill(renderer_, sx + 1, sy + 1, sw - 2, 13, {28, 36, 40, 255});
+    st.draw(sx + 5, sy + 2, miyuki ? "MIYUKI" : "AOI", owner_accent, 8, FontKind::Body);
+    st.draw(sx + sw - 22, sy + 2, "100%", {188, 200, 204, 255}, 8, FontKind::Body);
+
     const std::string disp = phone_digits_.empty() ? "Enter number..." : phone_digits_;
-    st.draw_center(px + pw / 2, py + 40, disp,
-                   phone_digits_.empty() ? Rgba{140, 154, 180, 255} : Rgba{250, 252, 255, 255},
-                   phone_digits_.empty() ? 10 : 14, FontKind::Title);
+    st.draw_center(px + pw / 2, sy + 24, disp,
+                   phone_digits_.empty() ? Rgba{128, 142, 148, 255} : Rgba{254, 254, 254, 255},
+                   phone_digits_.empty() ? 9 : 14, FontKind::Title);
 
-    // 3x5 keypad grid
+    // 3x5 flat keypad grid matching PC smartphone layout
     static const char *kLabels[15] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#", "DEL", "CALL", "BACK"};
-    const int kw = 44;
-    const int kh = 28;
-    const int gx = 7;
-    const int gy = 6;
+    const int kw = 42;
+    const int kh = 30;
+    const int gx = 4;
+    const int gy = 4;
     const int start_x = px + (pw - (kw * 3 + gx * 2)) / 2;
-    const int start_y = py + 70;
+    const int start_y = sy + sh + 7;
     for (int i = 0; i < 15; ++i) {
         const int col = i % 3;
         const int row = i / 3;
         const int kx = start_x + col * (kw + gx);
         const int ky = start_y + row * (kh + gy);
         const bool sel = (i == phone_sel_);
-        Rgba bg = key_bg;
+        Rgba bg = sel ? key_sel : key_bg;
         if (i == 13)
-            bg = sel ? Rgba{54, 178, 118, 255} : Rgba{32, 116, 78, 240};
-        else if (sel)
-            bg = accent;
-        ui_fill_round_rect(renderer_, kx, ky, kw, kh, 7, bg);
-        ui_stroke_round_rect(renderer_, kx, ky, kw, kh, 7, sel ? Rgba{255, 255, 255, 240} : accent);
-        const Rgba fg = (sel && i != 13) ? Rgba{14, 18, 28, 255} : Rgba{248, 250, 255, 255};
-        st.draw_center(kx + kw / 2, ky + 8, kLabels[i], fg, (i >= 12) ? 9 : 12, FontKind::Title);
+            bg = sel ? call_sel : call_bg;
+        else if (i == 12 || i == 14)
+            bg = sel ? back_sel : back_bg;
+        ui_fill_round_rect(renderer_, kx, ky, kw, kh, 3, bg);
+        if (sel)
+            ui_stroke_round_rect(renderer_, kx, ky, kw, kh, 3, {254, 254, 254, 235});
+        const Rgba fg = (i == 13 && sel) ? Rgba{18, 26, 24, 255} : Rgba{254, 254, 254, 255};
+        st.draw_center(kx + kw / 2, ky + 9, kLabels[i], fg, (i >= 12) ? 9 : 12, FontKind::Title);
     }
 
-    st.draw_center(px + pw / 2, py + ph - 14, "D-pad: Move  X: Press  O: Back", {188, 200, 224, 255}, 8,
-                   FontKind::Body);
+    // Minimalist bottom home indicator
+    ui_fill_round_rect(renderer_, px + (pw - 38) / 2, py + ph - 9, 38, 3, 2, {118, 126, 128, 200});
 }
 
 void VnEngine::render_backlog() const {
@@ -873,19 +893,19 @@ void VnEngine::render(float elapsed, bool paused) {
                     const float y0 = rcy + std::sin(a0) * rad_in;
                     const float x1 = rcx + std::cos(a0) * rad_out;
                     const float y1 = rcy + std::sin(a0) * rad_out;
-                    SDL_SetRenderDrawColor(renderer_, 140, 224, 255, static_cast<std::uint8_t>(a * 0.55f));
+                    SDL_SetRenderDrawColor(renderer_, 176, 169, 189, static_cast<std::uint8_t>(a * 0.60f));
                     SDL_RenderDrawLine(renderer_, static_cast<int>(x0), static_cast<int>(y0),
                                        static_cast<int>(x1), static_cast<int>(y1));
                     fill(renderer_, static_cast<int>((x0 + x1) * 0.5f) - 2,
-                         static_cast<int>((y0 + y1) * 0.5f) - 2, 5, 5, 228, 250, 255, a);
+                         static_cast<int>((y0 + y1) * 0.5f) - 2, 5, 5, 240, 236, 248, a);
                 }
 
-                // Glowing "Now Loading..." title
+                // Soft lavender-silver "Now Loading..." title matching PC dlog_nowloading.png
                 SoftText &lst = soft_text();
                 const std::uint8_t tx_a = static_cast<std::uint8_t>(std::max(0.f, std::min(1.f, fade_a)) * 255.f);
-                lst.draw(208, rcy - 10, "Now Loading...", {118, 214, 255, static_cast<std::uint8_t>(tx_a * 0.65f)},
+                lst.draw(208, rcy - 10, "Now Loading...", {176, 169, 189, static_cast<std::uint8_t>(tx_a * 0.72f)},
                          18, FontKind::Title);
-                lst.draw(207, rcy - 11, "Now Loading...", {246, 252, 255, tx_a}, 18, FontKind::Title);
+                lst.draw(207, rcy - 11, "Now Loading...", {246, 244, 252, tx_a}, 18, FontKind::Title);
 
                 // Deterministic lightweight amber/peach/cream glitch tile shards
                 std::uint32_t seed = 0x9E3779B9u ^ (static_cast<std::uint32_t>(elapsed * 14.f) * 2654435761u);

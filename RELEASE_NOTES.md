@@ -1,3 +1,13 @@
+## v0.3.11
+
+- **Authentic `TotonoPhone` smartphone styling:** redesigned `render_phone()` in `src/vn_render.cpp` to match the PC game's matte charcoal body (`rgb(44, 49, 49)`), deep teal-blue flat keypad (`rgb(28, 73, 103)`), sage-mint Call button (`rgb(114, 172, 152)`), dark Back/Del keys (`rgb(26, 26, 26)`), and `152×260` proportions (no copyrighted assets bundled).
+- **Authentic `"Now Loading..."` palette:** updated the loading ring and text glow from neon cyan to PC's soft lavender-silver (`rgb(176, 169, 189)` / `rgb(246, 244, 252)`).
+- Synced `kVersion` and `APP_VERSION` to **`0.3.11`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.10
 
 - **Real `MoveCameraN2` argument parsing (`sq_compile.py`):** all 17 calls across `function_select`, `a1131`, `e1135c`, `e1165`, `e3512`, and `e3521b` now emit real `OP_CAMERA(dx, dy, dur)` pans and continuous `OP_ZOOM(-1, to_pct, dur)` zooms/zoom-outs (from permille `scale`), including camera resets back to `(0, 0)` and `100%`.
