@@ -993,31 +993,36 @@ def compile_scene(
                 elif sc == 0 and int(ms) >= 500:
                     ops.append((OP_ZOOM, [st.intern("-1"), st.intern("100"), st.intern(str(dur))]))
             elif cname == "GameFilterTes":
+                # Exact PC function_tt.nut timings:
+                #   GameFilterIn = 500ms mosaic->black + 500ms fade->loading (1000ms)
+                #   Wait(1000) hold on "Now Loading..." (total 2000ms)
+                #   GameFilterCrossSet = CRT filter at 80% alpha
+                #   GameFilterSceneIn = 1000ms zzex_mosaic_01_00_1 reveal (total 3000ms)
                 mode = str(args[0]) if args else ""
                 if mode == "StartIn":
-                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("950")]))
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("2000")]))
                     ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
                 elif mode == "StartZeroIn":
-                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("280")]))
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("600")]))
                     ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
                 elif mode == "StartOut":
-                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("650")]))
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("1000")]))
                 elif mode == "StartZeroOut":
-                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("220")]))
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("450")]))
                 elif mode == "DeleteIn":
-                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("850")]))
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("2000")]))
                     ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
                 elif mode == "DeleteZeroIn":
-                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("280")]))
+                    ops.append((OP_FX, [st.intern("meta_loading"), st.intern("600")]))
                     ops.append((OP_FX, [st.intern("crt_off"), st.intern("0")]))
                 elif mode == "DeleteOut":
-                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("650")]))
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("1000")]))
                 elif mode == "DeleteZeroOut":
-                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("220")]))
+                    ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("450")]))
             elif cname == "GameFilterCrossSet":
                 ops.append((OP_FX, [st.intern("crt_on"), st.intern("0")]))
             elif cname == "GameFilterSceneIn":
-                ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("600")]))
+                ops.append((OP_TRANSITION, [st.intern("mosaic"), st.intern("1000")]))
             elif cname == "SetTone":
                 tname = str(args[1]).lower() if len(args) >= 2 and isinstance(args[1], str) else ""
                 if "mono" in tname:
@@ -1044,28 +1049,28 @@ def compile_scene(
                     emit_bg_or_cg(meta_next_bg, is_base=True)
                     meta_next_bg = ""
                 ops.append((OP_FX, [st.intern("veil_clear"), st.intern("0")]))
-                ops.append((OP_TRANSITION, [st.intern("eyelid_open"), st.intern("550")]))
+                ops.append((OP_TRANSITION, [st.intern("eyelid_open"), st.intern("1000")]))
                 ops.append((OP_FX, [st.intern("retro_on"), st.intern("0")]))
             elif cname == "MetaSceneChange":
                 phase = str(args[0]) if args else ""
-                ms = 600
+                ms = 1000
                 for a in args:
                     if isinstance(a, (int, float)) and not isinstance(a, bool) and a >= 100:
                         ms = min(2000, int(a))
                         break
                 if phase == "Close":
-                    ops.append((OP_TRANSITION, [st.intern("eyelid_close"), st.intern(str(max(350, ms)))]))
-                    ops.append((OP_FX, [st.intern("veil_black"), st.intern("220")]))
+                    ops.append((OP_TRANSITION, [st.intern("eyelid_close"), st.intern(str(max(800, ms)))]))
+                    ops.append((OP_FX, [st.intern("veil_black"), st.intern("300")]))
                 elif phase == "Open":
                     if meta_next_bg:
                         emit_bg_or_cg(meta_next_bg, is_base=True)
                         meta_next_bg = ""
                     ops.append((OP_FX, [st.intern("veil_clear"), st.intern("0")]))
-                    ops.append((OP_TRANSITION, [st.intern("eyelid_open"), st.intern(str(max(400, ms)))]))
+                    ops.append((OP_TRANSITION, [st.intern("eyelid_open"), st.intern(str(max(800, ms)))]))
             elif cname == "MetaSceneChangeDelete":
-                ops.append((OP_FX, [st.intern("veil_clear"), st.intern("180")]))
+                ops.append((OP_FX, [st.intern("veil_clear"), st.intern("250")]))
             elif cname == "MetaSceneEnd":
-                ops.append((OP_TRANSITION, [st.intern("eyelid_close"), st.intern("550")]))
+                ops.append((OP_TRANSITION, [st.intern("eyelid_close"), st.intern("1000")]))
                 ops.append((OP_FX, [st.intern("retro_off"), st.intern("0")]))
             elif cname == "QuestionPrintMove":
                 ops.append((OP_FX, [st.intern("retro_on"), st.intern("0")]))

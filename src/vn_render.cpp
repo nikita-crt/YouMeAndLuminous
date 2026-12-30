@@ -823,7 +823,8 @@ void VnEngine::render(float elapsed, bool paused) {
     if (crt_active_ && textbox_prefs_.screen_effects) {
         ensure_fx_textures();
         if (fx_crt_tex_ != nullptr) {
-            // Exact PC effiテレビ画面用効果フィルター.png aperture grille + scanlines + vignette (1 draw call!)
+            // Exact PC effiテレビ画面用効果フィルター.png at 80% alpha (GameFilterCrossSet Fade=800/1000, 1 draw call!)
+            SDL_SetTextureAlphaMod(fx_crt_tex_, 204);
             SDL_Rect cd{0, 0, kScreenW, kScreenH};
             SDL_RenderCopy(renderer_, fx_crt_tex_, nullptr, &cd);
         } else {
@@ -940,9 +941,13 @@ void VnEngine::render(float elapsed, bool paused) {
                 loading_active_ = false;
             } else {
                 ensure_fx_textures();
-                // If a mosaic transition is chained right after, keep card crisp until mosaic takes over!
-                const float fade_a = (!trans_active_ && lt > 0.78f) ? ((1.0f - lt) / 0.22f) : 1.0f;
+                // Exact PC GameFilterIn + Wait(1000): black curtain -> 500ms fade INTO "Now Loading..." -> crisp hold
+                // -> hands straight off to the 1000ms chained mosaic reveal!
+                const float fade_in = (lt < 0.25f) ? (lt / 0.25f) : 1.0f;
+                const float fade_out = (!trans_active_ && lt > 0.78f) ? ((1.0f - lt) / 0.22f) : 1.0f;
+                const float fade_a = std::min(fade_in, fade_out);
                 const std::uint8_t bg_a = static_cast<std::uint8_t>(std::max(0.f, std::min(1.f, fade_a)) * 255.f);
+                fill(renderer_, 0, 0, kScreenW, kScreenH, 0, 0, 0, 255);
                 if (fx_loading_tex_ != nullptr) {
                     // Exact PC efgaゲーム画面ロード.png (1 draw call on PSP!)
                     SDL_SetTextureAlphaMod(fx_loading_tex_, bg_a);

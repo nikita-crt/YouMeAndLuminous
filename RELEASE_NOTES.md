@@ -1,3 +1,16 @@
+## v0.3.17
+
+- **Exact PC `function_tt.nut` FX timings (replacing v0.3.16 global multipliers):**
+  - **`GameFilterTes` (`StartIn` / `DeleteIn`):** **`2000 ms`** (`500 ms` black-to-loading fade-in + `1000 ms` hold, matching `GameFilterIn` + `Wait(1000)`) chained into **`1000 ms`** `zzex_mosaic_01_00_1` reveal (**`3.0 s` total**, exact match to PC!).
+  - **`GameFilterCrossSet`:** applied `fx_crt.png` at **`80%` alpha (`204/255`)** matching PC's `Fade("絵効果", 0, 800)`.
+  - **`MetaSceneStart` / `MetaSceneChange` / `MetaSceneEnd`:** **`1000 ms`** CRT eyelid curtains matching PC's `Zoom(0, 1000, 2400, 0)`.
+  - Removed the blunt `1.95×`/`1.55×`/`1.35×` VM multipliers in `src/vn_vm.cpp` so scripted durations play at true **1:1 PC speed** (Settings **Effects Speed** slider still scales on top).
+- Synced `kVersion` and `APP_VERSION` to **`0.3.17`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.16
 
 - **Fixed PSP hardware white seam line above the `Original` textbox (`src/vn_render.cpp`):** PSP's GU texture sampler defaults to `GU_REPEAT` wrap mode, so linear filtering on the cached `1×28` white gradient feather blended the opaque bottom white row (`a=246`) onto the top edge (`dy=0`). Added `SDL_ScaleModeNearest` and explicit transparent top pixel (`px[0] = 0`) on `s_feather_tex` (and `s_fe_v`/`s_fe_h` slide feather textures) so the gradient stays spotless on real PSP hardware.
