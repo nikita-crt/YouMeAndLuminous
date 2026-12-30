@@ -100,6 +100,7 @@ struct SaveState {
     std::string bg_name;
     std::uint64_t play_seconds{};
     std::vector<int> flags;
+    int last_select{};
 };
 
 constexpr int kSaveSlotCount = 36;
@@ -297,7 +298,10 @@ class VnEngine {
     void clear_char_textures();
     void clear_prev_bg();
     void clear_fx_textures();
-    void ensure_fx_textures();
+    void ensure_loading_texture();
+    void release_loading_texture();
+    void ensure_crt_texture();
+    void clear_render_fx_textures();
     void load_bg_into_slot(SDL_Texture *&tex, int &tw, int &th, const std::string &key);
 
     void save_global_data() const;
@@ -406,7 +410,8 @@ class VnEngine {
     // Lazily cached PC FX textures extracted by build_totono_data.py (data/bg/fx_loading.png & fx_crt.png)
     SDL_Texture *fx_loading_tex_{};
     SDL_Texture *fx_crt_tex_{};
-    bool fx_textures_tried_{};
+    bool fx_loading_tried_{};
+    bool fx_crt_tried_{};
 
     // Flash & Totono loading/glitch/CRT transition effects
     SDL_Color flash_color_{255, 255, 255, 255};

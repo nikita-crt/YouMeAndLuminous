@@ -682,7 +682,10 @@ void VnEngine::advance() {
     }
     if (loading_active_ || trans_active_) {
         // Clicking X during a loading card or wipe finishes it immediately instead of skipping unread dialogue.
-        loading_active_ = false;
+        if (loading_active_) {
+            loading_active_ = false;
+            release_loading_texture();
+        }
         trans_active_ = false;
         return;
     }

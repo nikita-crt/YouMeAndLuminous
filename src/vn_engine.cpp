@@ -616,33 +616,47 @@ void VnEngine::clear_prev_bg() {
 }
 
 void VnEngine::clear_fx_textures() {
-    if (fx_loading_tex_ != nullptr) {
-        SDL_DestroyTexture(fx_loading_tex_);
-        fx_loading_tex_ = nullptr;
-    }
+    release_loading_texture();
     if (fx_crt_tex_ != nullptr) {
         SDL_DestroyTexture(fx_crt_tex_);
         fx_crt_tex_ = nullptr;
     }
-    fx_textures_tried_ = false;
+    fx_crt_tried_ = false;
+    clear_render_fx_textures();
 }
 
-void VnEngine::ensure_fx_textures() {
-    if (fx_textures_tried_ || vram_released_ || renderer_ == nullptr)
+void VnEngine::release_loading_texture() {
+    if (fx_loading_tex_ != nullptr) {
+        SDL_DestroyTexture(fx_loading_tex_);
+        fx_loading_tex_ = nullptr;
+    }
+    fx_loading_tried_ = false;
+}
+
+void VnEngine::ensure_loading_texture() {
+    if (fx_loading_tried_ || vram_released_ || renderer_ == nullptr)
         return;
-    fx_textures_tried_ = true;
-    auto load_tex = [&](const std::string &rel) -> SDL_Texture * {
-        SDL_Surface *s = IMG_Load((data_dir_ + rel).c_str());
-        if (s == nullptr)
-            return nullptr;
-        SDL_Texture *t = SDL_CreateTextureFromSurface(renderer_, s);
-        SDL_FreeSurface(s);
-        if (t != nullptr)
-            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
-        return t;
-    };
-    fx_loading_tex_ = load_tex("/bg/fx_loading.png");
-    fx_crt_tex_ = load_tex("/bg/fx_crt.png");
+    fx_loading_tried_ = true;
+    SDL_Surface *s = IMG_Load((data_dir_ + "/bg/fx_loading.png").c_str());
+    if (s == nullptr)
+        return;
+    fx_loading_tex_ = SDL_CreateTextureFromSurface(renderer_, s);
+    SDL_FreeSurface(s);
+    if (fx_loading_tex_ != nullptr)
+        SDL_SetTextureBlendMode(fx_loading_tex_, SDL_BLENDMODE_BLEND);
+}
+
+void VnEngine::ensure_crt_texture() {
+    if (fx_crt_tried_ || vram_released_ || renderer_ == nullptr)
+        return;
+    fx_crt_tried_ = true;
+    SDL_Surface *s = IMG_Load((data_dir_ + "/bg/fx_crt.png").c_str());
+    if (s == nullptr)
+        return;
+    fx_crt_tex_ = SDL_CreateTextureFromSurface(renderer_, s);
+    SDL_FreeSurface(s);
+    if (fx_crt_tex_ != nullptr)
+        SDL_SetTextureBlendMode(fx_crt_tex_, SDL_BLENDMODE_BLEND);
 }
 
 void VnEngine::release_vram() {
@@ -803,7 +817,7 @@ void VnEngine::set_char(const std::string &name, int x, int y, int order, bool a
             slot.x = eff_x;
             slot.y = eff_y;
             slot.order = order;
-            std::sort(chars_.begin(), chars_.end(),
+            std::stable_sort(chars_.begin(), chars_.end(),
                       [](const CharSlot &a, const CharSlot &b) { return a.order < b.order; });
             return;
         }
@@ -839,14 +853,14 @@ void VnEngine::set_char(const std::string &name, int x, int y, int order, bool a
                 SDL_DestroyTexture(slot.texture);
             slot = CharSlot{key,    tex,   eff_x, eff_y, w,     h,    bottom_pad, order,
                             fade_t, eff_x, eff_y, eff_x, eff_y, -1.f, 0.5f,       false};
-            std::sort(chars_.begin(), chars_.end(),
+            std::stable_sort(chars_.begin(), chars_.end(),
                       [](const CharSlot &a, const CharSlot &b) { return a.order < b.order; });
             return;
         }
     }
     chars_.push_back(
         CharSlot{key, tex, x, y, w, h, bottom_pad, order, fade_t, x, y, x, y, -1.f, 0.5f, false});
-    std::sort(chars_.begin(), chars_.end(),
+    std::stable_sort(chars_.begin(), chars_.end(),
               [](const CharSlot &a, const CharSlot &b) { return a.order < b.order; });
 }
 
