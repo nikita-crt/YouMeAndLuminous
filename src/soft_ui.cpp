@@ -9,17 +9,14 @@ namespace lr {
 namespace {
 
 #ifdef __PSP__
-constexpr std::size_t kMaxCacheEntries = 96;
+constexpr std::size_t kMaxCacheEntries = 48;
 #else
 constexpr std::size_t kMaxCacheEntries = 180;
 #endif
+constexpr std::size_t kMaxWrapCacheEntries = 16;
 
 void set_col(SDL_Renderer *r, Rgba c) {
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-}
-
-std::uint32_t pack_rgba(Rgba c) {
-    return (std::uint32_t{c.r} << 24) | (std::uint32_t{c.g} << 16) | (std::uint32_t{c.b} << 8) | c.a;
 }
 
 } // namespace
@@ -66,6 +63,7 @@ void SoftText::clear_cache() {
             SDL_DestroyTexture(kv.second.tex);
     }
     cache_.clear();
+    wrap_cache_.clear();
     for (SDL_Texture *tex : pending_destroy_) {
         if (tex != nullptr)
             SDL_DestroyTexture(tex);
@@ -154,10 +152,10 @@ TTF_Font *SoftText::get_font(int size, FontKind kind) {
     return font;
 }
 
-const CachedGlyph *SoftText::get_cached(const std::string &text, int size, FontKind kind, Rgba col) {
+const CachedGlyph *SoftText::get_cached(const std::string &text, int size, FontKind kind) {
     if (!ready_ || renderer_ == nullptr || text.empty())
         return nullptr;
-    TextCacheKey key{text, size, kind, pack_rgba(col)};
+    TextCacheKey key{text, size, kind};
     auto it = cache_.find(key);
     if (it != cache_.end()) {
         it->second.last_frame = frame_tick_;
@@ -168,7 +166,7 @@ const CachedGlyph *SoftText::get_cached(const std::string &text, int size, FontK
         // Evict only truly stale (LRU, NOT drawn in current frame) glyphs and defer GPU free
         // until the next begin_frame() — eliminates PSP GU mid-frame visual glitches!
         std::size_t evicted = 0;
-        for (auto vit = cache_.begin(); vit != cache_.end() && evicted < 20u;) {
+        for (auto vit = cache_.begin(); vit != cache_.end() && evicted < 16u;) {
             if (vit->second.last_frame < frame_tick_) {
                 if (vit->second.tex != nullptr)
                     pending_destroy_.push_back(vit->second.tex);
@@ -183,7 +181,9 @@ const CachedGlyph *SoftText::get_cached(const std::string &text, int size, FontK
     TTF_Font *font = get_font(size, kind);
     if (font == nullptr)
         return nullptr;
-    const SDL_Color sc{col.r, col.g, col.b, 255};
+    // Render pure white once and tint via hardware SDL_SetTextureColorMod/AlphaMod at draw time:
+    // halves VRAM usage on outlined/shadowed dialogue and stops fading alpha from thrashing cache.
+    const SDL_Color sc{255, 255, 255, 255};
     SDL_Surface *surf = TTF_RenderUTF8_Blended(font, text.c_str(), sc);
     if (surf == nullptr)
         return nullptr;
@@ -193,8 +193,6 @@ const CachedGlyph *SoftText::get_cached(const std::string &text, int size, FontK
         return nullptr;
     }
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-    if (col.a < 255)
-        SDL_SetTextureAlphaMod(tex, col.a);
     CachedGlyph g{tex, surf->w, surf->h, frame_tick_};
     SDL_FreeSurface(surf);
     auto inserted = cache_.emplace(std::move(key), g);
@@ -216,20 +214,26 @@ int SoftText::measure_width(const std::string &text, int size, FontKind kind) {
 }
 
 void SoftText::draw(int x, int y, const std::string &text, Rgba col, int size, FontKind kind) {
-    const CachedGlyph *g = get_cached(text, eff_size(size), eff_kind(kind), col);
+    if (col.a == 0)
+        return;
+    const CachedGlyph *g = get_cached(text, eff_size(size), eff_kind(kind));
     if (g == nullptr || g->tex == nullptr)
         return;
+    SDL_SetTextureColorMod(g->tex, col.r, col.g, col.b);
+    SDL_SetTextureAlphaMod(g->tex, col.a);
     SDL_Rect dst{x, y, g->w, g->h};
     SDL_RenderCopy(renderer_, g->tex, nullptr, &dst);
 }
 
 void SoftText::draw_clipped(int x, int y, const std::string &text, Rgba col, int clip_w, int size,
                             FontKind kind) {
-    if (clip_w <= 0)
+    if (clip_w <= 0 || col.a == 0)
         return;
-    const CachedGlyph *g = get_cached(text, eff_size(size), eff_kind(kind), col);
+    const CachedGlyph *g = get_cached(text, eff_size(size), eff_kind(kind));
     if (g == nullptr || g->tex == nullptr)
         return;
+    SDL_SetTextureColorMod(g->tex, col.r, col.g, col.b);
+    SDL_SetTextureAlphaMod(g->tex, col.a);
     const int cw = std::min(g->w, clip_w);
     SDL_Rect src{0, 0, cw, g->h};
     SDL_Rect dst{x, y, cw, g->h};
@@ -284,6 +288,15 @@ void SoftText::draw_center(int cx, int y, const std::string &text, Rgba col, int
 }
 
 std::vector<std::string> SoftText::wrap_px(const std::string &text, int max_w, int size, FontKind kind) {
+    const int es = eff_size(size);
+    const FontKind ek = eff_kind(kind);
+    for (WrapCacheEntry &entry : wrap_cache_) {
+        if (entry.max_w == max_w && entry.size == es && entry.kind == ek && entry.text == text) {
+            entry.last_frame = frame_tick_;
+            return entry.lines;
+        }
+    }
+
     std::vector<std::string> lines;
     std::string cur;
     std::size_t i = 0;
@@ -354,6 +367,16 @@ std::vector<std::string> SoftText::wrap_px(const std::string &text, int max_w, i
     }
     if (!cur.empty())
         lines.push_back(cur);
+
+    if (wrap_cache_.size() >= kMaxWrapCacheEntries) {
+        auto oldest = std::min_element(wrap_cache_.begin(), wrap_cache_.end(),
+                                       [](const WrapCacheEntry &a, const WrapCacheEntry &b) {
+                                           return a.last_frame < b.last_frame;
+                                       });
+        *oldest = WrapCacheEntry{text, max_w, es, ek, lines, frame_tick_};
+    } else {
+        wrap_cache_.push_back(WrapCacheEntry{text, max_w, es, ek, lines, frame_tick_});
+    }
     return lines;
 }
 

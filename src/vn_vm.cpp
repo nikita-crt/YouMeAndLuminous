@@ -680,23 +680,25 @@ void VnEngine::advance() {
         step_scenario(1);
         return;
     }
-    if (loading_active_ || trans_active_) {
-        // Clicking X during a loading card or wipe finishes it immediately instead of skipping unread dialogue.
+    if (loading_active_ || trans_active_ || bg_fade_active_) {
+        // Clicking X during a loading card, wipe, or BG fade finishes it immediately instead of skipping unread dialogue.
         if (loading_active_) {
             loading_active_ = false;
             release_loading_texture();
         }
+        if (bg_fade_active_)
+            clear_prev_bg();
         trans_active_ = false;
         return;
     }
     if (waiting_ && !line_fully_shown_) {
         line_fully_shown_ = true;
-        line_done_elapsed_ = last_elapsed_;
+        line_done_elapsed_ = -1.f;
         return;
     }
     waiting_ = false;
     run_until_pause();
-    if (++lines_since_autosave_ >= 10) {
+    if (++lines_since_autosave_ >= 25) {
         lines_since_autosave_ = 0;
         save_progress();
     }

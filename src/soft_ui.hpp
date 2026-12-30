@@ -47,17 +47,23 @@ struct TextCacheKey {
     std::string text;
     int size;
     FontKind kind;
-    std::uint32_t color;
 
     bool operator<(const TextCacheKey &o) const {
         if (kind != o.kind)
             return kind < o.kind;
         if (size != o.size)
             return size < o.size;
-        if (color != o.color)
-            return color < o.color;
         return text < o.text;
     }
+};
+
+struct WrapCacheEntry {
+    std::string text;
+    int max_w{};
+    int size{};
+    FontKind kind{FontKind::Body};
+    std::vector<std::string> lines;
+    std::uint32_t last_frame{};
 };
 
 struct CachedGlyph {
@@ -109,7 +115,7 @@ class SoftText {
 
   private:
     TTF_Font *get_font(int size, FontKind kind);
-    const CachedGlyph *get_cached(const std::string &text, int size, FontKind kind, Rgba col);
+    const CachedGlyph *get_cached(const std::string &text, int size, FontKind kind);
     [[nodiscard]] int eff_size(int base_size) const;
     [[nodiscard]] FontKind eff_kind(FontKind requested) const;
 
@@ -122,6 +128,7 @@ class SoftText {
     std::uint32_t frame_tick_{1};
     std::map<std::pair<int, FontKind>, TTF_Font *> fonts_;
     std::map<TextCacheKey, CachedGlyph> cache_;
+    std::vector<WrapCacheEntry> wrap_cache_;
     std::vector<SDL_Texture *> pending_destroy_;
 };
 
