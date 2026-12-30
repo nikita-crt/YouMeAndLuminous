@@ -500,17 +500,22 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
             s_feather_tex = nullptr;
         }
         if (s_feather_tex == nullptr) {
+            // Leave px[0] fully transparent and use Nearest sampling so PSP GU's default
+            // GU_REPEAT wrap mode never bleeds the opaque bottom row onto the top edge!
             std::uint32_t px[fade_top];
             for (int dy = 0; dy < fade_top; ++dy) {
-                float t = static_cast<float>(dy) / static_cast<float>(fade_top);
+                float t = static_cast<float>(dy) / static_cast<float>(fade_top - 1);
                 t = t * t * (3.f - 2.f * t);
-                const std::uint8_t a = static_cast<std::uint8_t>(std::min(252.f, t * 246.f * (op_mul / 100.f)));
+                const std::uint8_t a = (dy == 0)
+                                           ? std::uint8_t{0}
+                                           : static_cast<std::uint8_t>(std::min(252.f, t * 246.f * (op_mul / 100.f)));
                 px[dy] = (static_cast<std::uint32_t>(a) << 24) | 0x00FFFFFFu;
             }
             s_feather_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, fade_top);
             if (s_feather_tex != nullptr) {
                 SDL_UpdateTexture(s_feather_tex, nullptr, px, 4);
                 SDL_SetTextureBlendMode(s_feather_tex, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(s_feather_tex, SDL_ScaleModeNearest);
                 s_feather_ren = r;
                 s_feather_op = op_mul;
             }
@@ -1124,6 +1129,7 @@ void VnEngine::render(float elapsed, bool paused) {
                         if (s_fe_v != nullptr) {
                             SDL_UpdateTexture(s_fe_v, nullptr, px, 4);
                             SDL_SetTextureBlendMode(s_fe_v, SDL_BLENDMODE_BLEND);
+                            SDL_SetTextureScaleMode(s_fe_v, SDL_ScaleModeNearest);
                             s_fe_vr = renderer_;
                         }
                     }
@@ -1160,6 +1166,7 @@ void VnEngine::render(float elapsed, bool paused) {
                         if (s_fe_h != nullptr) {
                             SDL_UpdateTexture(s_fe_h, nullptr, px, kFE * 4);
                             SDL_SetTextureBlendMode(s_fe_h, SDL_BLENDMODE_BLEND);
+                            SDL_SetTextureScaleMode(s_fe_h, SDL_ScaleModeNearest);
                             s_fe_hr = renderer_;
                         }
                     }

@@ -1,3 +1,13 @@
+## v0.3.16
+
+- **Fixed PSP hardware white seam line above the `Original` textbox (`src/vn_render.cpp`):** PSP's GU texture sampler defaults to `GU_REPEAT` wrap mode, so linear filtering on the cached `1×28` white gradient feather blended the opaque bottom white row (`a=246`) onto the top edge (`dy=0`). Added `SDL_ScaleModeNearest` and explicit transparent top pixel (`px[0] = 0`) on `s_feather_tex` (and `s_fe_v`/`s_fe_h` slide feather textures) so the gradient stays spotless on real PSP hardware.
+- **Matched PC screen-effect pacing (`src/vn_vm.cpp`):** slowed `"Now Loading..."` (`1.95×`, floor `1.15s`), `OP_TRANSITION` wipes (`1.55×`, floor `0.42s`), `veil_*` fades (`1.35×`, floor `0.18s`), and `nega_flash` (`1.35×`, floor `0.75s`) to match `totono_en.exe`'s deliberate cinematic timing. The Settings **Effects Speed** slider (`1..5`) continues to scale on top.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.16`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.15
 
 - **Full Squirrel `.nut` FX & Screen-Effect Parity Overhaul (`tools/sq_compile.py`, `tools/build_totono_data.py`, `src/vn_vm.cpp`, `src/vn_engine.cpp`, `src/vn_render.cpp`):**

@@ -441,8 +441,10 @@ void VnEngine::run_until_pause() {
                 if (fx == "meta_loading") {
                     loading_active_ = true;
                     loading_start_ = -1.f;
-                    loading_dur_ = std::max(0.20f, static_cast<float>(ms > 0 ? ms : 950) / 1000.f *
-                                                       effects_speed_mul(textbox_prefs_.effects_speed));
+                    // Match PC's deliberate ~1.85s "Now Loading..." pacing (even on short GameFilterTes modes).
+                    const float base_s = static_cast<float>(ms > 0 ? ms : 950) / 1000.f;
+                    loading_dur_ = std::max(1.15f, base_s * 1.95f) *
+                                   effects_speed_mul(textbox_prefs_.effects_speed);
                 } else if (fx == "crt_on") {
                     crt_active_ = true;
                 } else if (fx == "crt_off") {
@@ -458,7 +460,8 @@ void VnEngine::run_until_pause() {
                 } else if (fx == "nega_flash") {
                     nega_flash_active_ = true;
                     nega_flash_start_ = -1.f;
-                    nega_flash_dur_ = std::max(0.2f, static_cast<float>(ms > 0 ? ms : 580) / 1000.f);
+                    nega_flash_dur_ = std::max(0.75f, static_cast<float>(ms > 0 ? ms : 580) / 1000.f * 1.35f) *
+                                      effects_speed_mul(textbox_prefs_.effects_speed);
                 } else if (fx == "veil_black" || fx == "veil_white" || fx == "veil_red") {
                     if (fx == "veil_white")
                         veil_color_ = {255, 255, 255, 255};
@@ -474,8 +477,8 @@ void VnEngine::run_until_pause() {
                         veil_from_a_ = veil_cur_a_;
                         veil_to_a_ = 255.f;
                         veil_start_ = -1.f;
-                        veil_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f *
-                                                        effects_speed_mul(textbox_prefs_.effects_speed));
+                        veil_dur_ = std::max(0.18f, static_cast<float>(ms) / 1000.f * 1.35f) *
+                                    effects_speed_mul(textbox_prefs_.effects_speed);
                         veil_animating_ = true;
                     }
                 } else if (fx == "veil_clear") {
@@ -491,8 +494,8 @@ void VnEngine::run_until_pause() {
                         veil_cur_a_ = start_a;
                         veil_to_a_ = 0.f;
                         veil_start_ = -1.f;
-                        veil_dur_ = std::max(0.08f, static_cast<float>(ms) / 1000.f *
-                                                        effects_speed_mul(textbox_prefs_.effects_speed));
+                        veil_dur_ = std::max(0.18f, static_cast<float>(ms) / 1000.f * 1.35f) *
+                                    effects_speed_mul(textbox_prefs_.effects_speed);
                         veil_animating_ = true;
                     }
                 }
@@ -501,12 +504,13 @@ void VnEngine::run_until_pause() {
         case OP_TRANSITION:
             if (textbox_prefs_.screen_effects) {
                 trans_kind_ = ins.args.empty() ? "noise" : str(ins.args[0]);
-                const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 450;
+                const int ms = ins.args.size() >= 2 ? std::atoi(str(ins.args[1]).c_str()) : 550;
                 trans_active_ = true;
                 // Keep -1.f so if loading_active_ is also queued on this beat, transition chains AFTER it!
                 trans_start_ = -1.f;
-                trans_dur_ = std::max(0.12f, static_cast<float>(ms) / 1000.f *
-                                                 effects_speed_mul(textbox_prefs_.effects_speed));
+                // Match PC's smoother mosaic/eyelid/slide wipe duration.
+                trans_dur_ = std::max(0.42f, static_cast<float>(ms) / 1000.f * 1.55f) *
+                             effects_speed_mul(textbox_prefs_.effects_speed);
             }
             break;
         default:
