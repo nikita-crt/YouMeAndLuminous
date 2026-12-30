@@ -622,6 +622,62 @@ void VnEngine::render(float elapsed, bool paused) {
     if (!paused)
         tick_playtime(elapsed);
 
+    // Native "Now Loading..." card runs FIRST at the very top of render() so queued bg_fade,
+    // camera pan, zoom, shake, veil, mosaic, and typewriter never burn behind the black screen!
+    if (loading_active_) {
+        if (!textbox_prefs_.screen_effects) {
+            loading_active_ = false;
+        } else {
+            if (loading_start_ < 0.f)
+                loading_start_ = elapsed;
+            const float lt = (elapsed - loading_start_) / std::max(0.20f, loading_dur_);
+            if (lt >= 1.0f) {
+                loading_active_ = false;
+            } else {
+                ensure_fx_textures();
+                // Exact PC GameFilterIn + Wait(1000): black curtain -> 500ms fade INTO "Now Loading..." -> crisp hold
+                // -> hands straight off to the 1000ms chained mosaic reveal!
+                const float fade_in = (lt < 0.25f) ? (lt / 0.25f) : 1.0f;
+                const float fade_out = (!trans_active_ && lt > 0.78f) ? ((1.0f - lt) / 0.22f) : 1.0f;
+                const float fade_a = std::min(fade_in, fade_out);
+                const std::uint8_t bg_a = static_cast<std::uint8_t>(std::max(0.f, std::min(1.f, fade_a)) * 255.f);
+                fill(renderer_, 0, 0, kScreenW, kScreenH, 0, 0, 0, 255);
+                if (fx_loading_tex_ != nullptr) {
+                    SDL_SetTextureAlphaMod(fx_loading_tex_, bg_a);
+                    SDL_Rect full{0, 0, kScreenW, kScreenH};
+                    SDL_RenderCopy(renderer_, fx_loading_tex_, nullptr, &full);
+                } else {
+                    fill(renderer_, 0, 0, kScreenW, kScreenH, 0, 0, 0, bg_a);
+                    const int rcx = 166;
+                    const int rcy = kScreenH / 2;
+                    const int rad_out = 26;
+                    const int rad_in = 16;
+                    const int head = static_cast<int>(elapsed * 10.f) % 12;
+                    for (int s = 0; s < 12; ++s) {
+                        const int dist = (head - s + 12) % 12;
+                        const float intensity = (dist == 0) ? 1.0f : std::max(0.20f, 1.0f - static_cast<float>(dist) * 0.11f);
+                        const std::uint8_t a = static_cast<std::uint8_t>(intensity * fade_a * 248.f);
+                        const float a0 = static_cast<float>(s) * (6.2831853f / 12.f);
+                        const float x0 = rcx + std::cos(a0) * rad_in;
+                        const float y0 = rcy + std::sin(a0) * rad_in;
+                        const float x1 = rcx + std::cos(a0) * rad_out;
+                        const float y1 = rcy + std::sin(a0) * rad_out;
+                        SDL_SetRenderDrawColor(renderer_, 33, 146, 178, static_cast<std::uint8_t>(a * 0.65f));
+                        SDL_RenderDrawLine(renderer_, static_cast<int>(x0), static_cast<int>(y0),
+                                           static_cast<int>(x1), static_cast<int>(y1));
+                        fill(renderer_, static_cast<int>((x0 + x1) * 0.5f) - 2,
+                             static_cast<int>((y0 + y1) * 0.5f) - 2, 5, 5, 198, 242, 252, a);
+                    }
+                    SoftText &lst = soft_text();
+                    lst.draw(208, rcy - 10, "Now Loading...", {33, 146, 178, static_cast<std::uint8_t>(bg_a * 0.72f)},
+                             18, FontKind::Title);
+                    lst.draw(207, rcy - 11, "Now Loading...", {232, 248, 255, bg_a}, 18, FontKind::Title);
+                }
+                return;
+            }
+        }
+    }
+
     // Smooth camera pan, zoom & decaying screen shake
     int cam_dx = cam_to_x_, cam_dy = cam_to_y_;
     if (textbox_prefs_.screen_effects && cam_start_ != -1.f) {
@@ -693,6 +749,8 @@ void VnEngine::render(float elapsed, bool paused) {
     fill(renderer_, 0, 0, kScreenW, kScreenH, 0, 0, 0, 255);
 
     if (bg_fade_active_) {
+        if (bg_fade_start_ < 0.f)
+            bg_fade_start_ = elapsed;
         const float t = (elapsed - bg_fade_start_) / std::max(0.05f, bg_fade_dur_);
         if (t >= 1.0f) {
             clear_prev_bg();
@@ -727,12 +785,18 @@ void VnEngine::render(float elapsed, bool paused) {
                 continue;
             }
             std::uint8_t alpha = 255;
-            if (textbox_prefs_.screen_effects && slot.fade_start >= 0.f) {
+            if (textbox_prefs_.screen_effects && slot.fade_start != -1.f) {
+                if (slot.fade_start < 0.f)
+                    slot.fade_start = elapsed;
                 const float ct = (elapsed - slot.fade_start) / std::max(0.06f, char_fade_dur);
-                if (ct < 1.f)
+                if (ct >= 1.f)
+                    slot.fade_start = -1.f;
+                else
                     alpha = static_cast<std::uint8_t>(std::max(0.f, ct) * 255.f);
             }
-            if (slot.move_start >= 0.f) {
+            if (slot.move_start != -1.f) {
+                if (slot.move_start < 0.f)
+                    slot.move_start = elapsed;
                 const float mt = (elapsed - slot.move_start) / std::max(0.05f, slot.move_dur);
                 if (mt >= 1.0f) {
                     slot.x = slot.move_to_x;
@@ -900,68 +964,14 @@ void VnEngine::render(float elapsed, bool paused) {
     }
 
     if (flash_active_) {
+        if (flash_start_ < 0.f)
+            flash_start_ = elapsed;
         const float ft = (elapsed - flash_start_) / std::max(0.05f, flash_dur_);
         if (ft >= 1.0f)
             flash_active_ = false;
         else {
             const std::uint8_t fa = static_cast<std::uint8_t>((1.0f - std::max(0.f, ft)) * 220.f);
             fill(renderer_, 0, 0, kScreenW, kScreenH, flash_color_.r, flash_color_.g, flash_color_.b, fa);
-        }
-    }
-
-    // Native "Now Loading..." card (runs FIRST when chained with a mosaic OP_TRANSITION!)
-    if (loading_active_) {
-        if (!textbox_prefs_.screen_effects) {
-            loading_active_ = false;
-        } else {
-            if (loading_start_ < 0.f)
-                loading_start_ = elapsed;
-            const float lt = (elapsed - loading_start_) / std::max(0.20f, loading_dur_);
-            if (lt >= 1.0f) {
-                loading_active_ = false;
-            } else {
-                ensure_fx_textures();
-                // Exact PC GameFilterIn + Wait(1000): black curtain -> 500ms fade INTO "Now Loading..." -> crisp hold
-                // -> hands straight off to the 1000ms chained mosaic reveal!
-                const float fade_in = (lt < 0.25f) ? (lt / 0.25f) : 1.0f;
-                const float fade_out = (!trans_active_ && lt > 0.78f) ? ((1.0f - lt) / 0.22f) : 1.0f;
-                const float fade_a = std::min(fade_in, fade_out);
-                const std::uint8_t bg_a = static_cast<std::uint8_t>(std::max(0.f, std::min(1.f, fade_a)) * 255.f);
-                fill(renderer_, 0, 0, kScreenW, kScreenH, 0, 0, 0, 255);
-                if (fx_loading_tex_ != nullptr) {
-                    // Exact PC efgaゲーム画面ロード.png (1 draw call on PSP!)
-                    SDL_SetTextureAlphaMod(fx_loading_tex_, bg_a);
-                    SDL_Rect full{0, 0, kScreenW, kScreenH};
-                    SDL_RenderCopy(renderer_, fx_loading_tex_, nullptr, &full);
-                } else {
-                    fill(renderer_, 0, 0, kScreenW, kScreenH, 0, 0, 0, bg_a);
-                    const int rcx = 166;
-                    const int rcy = kScreenH / 2;
-                    const int rad_out = 26;
-                    const int rad_in = 16;
-                    const int head = static_cast<int>(elapsed * 10.f) % 12;
-                    for (int s = 0; s < 12; ++s) {
-                        const int dist = (head - s + 12) % 12;
-                        const float intensity = (dist == 0) ? 1.0f : std::max(0.20f, 1.0f - static_cast<float>(dist) * 0.11f);
-                        const std::uint8_t a = static_cast<std::uint8_t>(intensity * fade_a * 248.f);
-                        const float a0 = static_cast<float>(s) * (6.2831853f / 12.f);
-                        const float x0 = rcx + std::cos(a0) * rad_in;
-                        const float y0 = rcy + std::sin(a0) * rad_in;
-                        const float x1 = rcx + std::cos(a0) * rad_out;
-                        const float y1 = rcy + std::sin(a0) * rad_out;
-                        SDL_SetRenderDrawColor(renderer_, 33, 146, 178, static_cast<std::uint8_t>(a * 0.65f));
-                        SDL_RenderDrawLine(renderer_, static_cast<int>(x0), static_cast<int>(y0),
-                                           static_cast<int>(x1), static_cast<int>(y1));
-                        fill(renderer_, static_cast<int>((x0 + x1) * 0.5f) - 2,
-                             static_cast<int>((y0 + y1) * 0.5f) - 2, 5, 5, 198, 242, 252, a);
-                    }
-                    SoftText &lst = soft_text();
-                    lst.draw(208, rcy - 10, "Now Loading...", {33, 146, 178, static_cast<std::uint8_t>(bg_a * 0.72f)},
-                             18, FontKind::Title);
-                    lst.draw(207, rcy - 11, "Now Loading...", {232, 248, 255, bg_a}, 18, FontKind::Title);
-                }
-                return;
-            }
         }
     }
 
@@ -1166,14 +1176,16 @@ void VnEngine::render(float elapsed, bool paused) {
     if (ui_hidden_)
         return;
 
-    // Typewriter reveal (optionally synced to live voice line duration) & Auto Mode progression
+    const bool in_transition = (bg_fade_active_ || trans_active_ || loading_active_ || (veil_animating_ && veil_cur_a_ > 90.f));
+
+    // Typewriter reveal (paused while transitions hide the textbox!) & Auto Mode progression
     std::size_t vis_chars = line_.size();
     float cps = text_speed_cps(textbox_prefs_.text_speed);
     if (textbox_prefs_.voice_sync && last_voice_dur_sec_ > 0.25f && !line_.empty() && cps > 0.f &&
         !skip_mode_) {
         cps = std::max(14.f, static_cast<float>(line_.size()) / (last_voice_dur_sec_ * 0.90f));
     }
-    if (!paused && waiting_ && !line_fully_shown_ && cps > 0.f) {
+    if (!paused && !in_transition && waiting_ && !line_fully_shown_ && cps > 0.f) {
         if (line_start_elapsed_ < 0.f)
             line_start_elapsed_ = elapsed;
         const float dt = std::max(0.f, elapsed - line_start_elapsed_);
@@ -1184,7 +1196,7 @@ void VnEngine::render(float elapsed, bool paused) {
         } else {
             vis_chars = calc;
         }
-    } else if (!paused && waiting_ && line_fully_shown_ && line_done_elapsed_ < 0.f) {
+    } else if (!paused && !in_transition && waiting_ && line_fully_shown_ && line_done_elapsed_ < 0.f) {
         line_done_elapsed_ = elapsed;
     }
 
@@ -1192,7 +1204,7 @@ void VnEngine::render(float elapsed, bool paused) {
     // and waits for active voice lines to finish before starting the reading pause!
     const float raw_auto = auto_mode_delay_sec(textbox_prefs_.auto_speed);
     const float auto_delay = auto_mode_ ? (raw_auto > 0.f ? raw_auto : 2.6f) : raw_auto;
-    if (!paused && auto_mode_ && auto_delay > 0.f && waiting_ && line_fully_shown_ && !choosing_ &&
+    if (!paused && !in_transition && auto_mode_ && auto_delay > 0.f && waiting_ && line_fully_shown_ && !choosing_ &&
         !backlog_open_) {
         if (textbox_prefs_.auto_wait_voice && is_voice_playing()) {
             // Keep resetting the post-voice pause clock until the voice line finishes speaking.
@@ -1212,7 +1224,6 @@ void VnEngine::render(float elapsed, bool paused) {
     const UiTheme &theme = (active_theme_ != nullptr)
                                ? *active_theme_
                                : get_theme(light_theme_ ? ThemeId::SoraSky8Bit : ThemeId::NightRabbit);
-    const bool in_transition = (bg_fade_active_ || trans_active_ || loading_active_ || (veil_animating_ && veil_cur_a_ > 90.f));
     if (!in_transition) {
         g_totono_retro_box = (retro_box_active_ || tone_type_ == "retro");
         draw_styled_textbox(renderer_, theme, textbox_prefs_, speaker_, line_, elapsed,

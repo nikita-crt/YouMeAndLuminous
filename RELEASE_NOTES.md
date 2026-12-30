@@ -1,3 +1,15 @@
+## v0.3.19
+
+- **Fixed PSP Memory Stick FX timing drift (`src/vn_engine.cpp`, `src/vn_render.cpp`):**
+  - **Deferred FX start clocks:** `bg_fade_start_`, `flash_start_`, `slot.fade_start`, and `slot.move_start` now use a deferred sentinel (`-1.f` / `-2.f`) so every fade, flash, and sprite animation starts on the **first rendered frame AFTER Memory Stick PNG/audio I/O finishes**, instead of losing 150–350 ms to disk reads.
+  - **Top-of-frame `"Now Loading..."` gate:** `loading_active_` now renders and returns at the top of `render()` before stepping camera/zoom/shake/bg_fade/veil clocks, so queued scene animations no longer burn behind the black loading curtain.
+  - **Transition-gated typewriter & Auto Mode:** `line_start_elapsed_` and Auto Mode now wait until `in_transition` clears so text begins typing smoothly as the textbox appears.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.19`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.18
 
 - **Fixed PSP hardware colored garbage stripes above the `Original` textbox (`src/vn_render.cpp`):** on real Sony PSP hardware, SDL2's GU renderer pads texture rows to 16-byte / 16-pixel stride, so `1×28` (`s_feather_tex`), `1×24` (`s_fe_v`), `28×1` (`s_fe_h`), and `1×272` (`s_crt_tex`) static textures sampled uninitialized VRAM garbage (purple/cyan/yellow horizontal stripes). Replaced the gradient feathers with **14 / 8 zero-VRAM solid `fill()` bands**, widened `s_crt_tex` fallback to 16px-aligned `16×272`, and aligned `s_mos_tex` (`32×18`) and `s_circ_tex` (`64×36`) to 16px widths.
