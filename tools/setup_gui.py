@@ -39,7 +39,7 @@ if str(TOOLS_DIR) not in sys.path:
 if hasattr(sys, "_MEIPASS") and sys._MEIPASS not in sys.path:
     sys.path.insert(0, sys._MEIPASS)
 
-APP_VERSION = "0.3.17"
+APP_VERSION = "0.3.18"
 GITHUB_REPO = "nikita-crt/YouMeAndLuminous"
 RELEASES_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_PAGE_URL = f"https://github.com/{GITHUB_REPO}/releases"

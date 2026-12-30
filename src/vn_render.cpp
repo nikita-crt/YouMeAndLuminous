@@ -492,37 +492,12 @@ void draw_styled_textbox(SDL_Renderer *r, const UiTheme &theme, const TextBoxPre
         const int fade_top = 28;
         const int gy0 = kScreenH - grad_h - fade_top;
         const int op_mul = std::max(55, std::min(100, prefs.opacity_pct));
-        static SDL_Texture *s_feather_tex = nullptr;
-        static SDL_Renderer *s_feather_ren = nullptr;
-        static int s_feather_op = -1;
-        if (s_feather_tex != nullptr && (s_feather_ren != r || s_feather_op != op_mul)) {
-            SDL_DestroyTexture(s_feather_tex);
-            s_feather_tex = nullptr;
-        }
-        if (s_feather_tex == nullptr) {
-            // Leave px[0] fully transparent and use Nearest sampling so PSP GU's default
-            // GU_REPEAT wrap mode never bleeds the opaque bottom row onto the top edge!
-            std::uint32_t px[fade_top];
-            for (int dy = 0; dy < fade_top; ++dy) {
-                float t = static_cast<float>(dy) / static_cast<float>(fade_top - 1);
-                t = t * t * (3.f - 2.f * t);
-                const std::uint8_t a = (dy == 0)
-                                           ? std::uint8_t{0}
-                                           : static_cast<std::uint8_t>(std::min(252.f, t * 246.f * (op_mul / 100.f)));
-                px[dy] = (static_cast<std::uint32_t>(a) << 24) | 0x00FFFFFFu;
-            }
-            s_feather_tex = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, fade_top);
-            if (s_feather_tex != nullptr) {
-                SDL_UpdateTexture(s_feather_tex, nullptr, px, 4);
-                SDL_SetTextureBlendMode(s_feather_tex, SDL_BLENDMODE_BLEND);
-                SDL_SetTextureScaleMode(s_feather_tex, SDL_ScaleModeNearest);
-                s_feather_ren = r;
-                s_feather_op = op_mul;
-            }
-        }
-        if (s_feather_tex != nullptr) {
-            SDL_Rect fd{0, gy0, kScreenW, fade_top};
-            SDL_RenderCopy(r, s_feather_tex, nullptr, &fd);
+        // 14 smooth 2px solid strips (zero VRAM, avoids PSP GU 16-byte row-stride corruption on 1xN textures!)
+        for (int dy = 0; dy < fade_top; dy += 2) {
+            float t = static_cast<float>(dy + 1) / static_cast<float>(fade_top);
+            t = t * t * (3.f - 2.f * t);
+            const std::uint8_t a = static_cast<std::uint8_t>(std::min(252.f, t * 246.f * (op_mul / 100.f)));
+            fill(r, 0, gy0 + dy, kScreenW, 2, 255, 255, 255, a);
         }
         const std::uint8_t solid_a = static_cast<std::uint8_t>(std::min(252.f, 246.f * (op_mul / 100.f)));
         fill(r, 0, gy0 + fade_top, kScreenW, grad_h, 255, 255, 255, solid_a);
@@ -837,12 +812,17 @@ void VnEngine::render(float elapsed, bool paused) {
                 s_crt_tex = nullptr;
             }
             if (s_crt_tex == nullptr) {
-                std::uint32_t px[kScreenH];
-                for (int sy = 0; sy < kScreenH; ++sy)
-                    px[sy] = ((sy & 1) == 0) ? (92u << 24) : 0u;
-                s_crt_tex = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, kScreenH);
+                // 16px-wide (64-byte aligned stride) so PSP GU never samples uninitialized padding.
+                constexpr int kCrtW = 16;
+                std::uint32_t px[kCrtW * kScreenH];
+                for (int sy = 0; sy < kScreenH; ++sy) {
+                    const std::uint32_t v = ((sy & 1) == 0) ? (92u << 24) : 0u;
+                    for (int sx = 0; sx < kCrtW; ++sx)
+                        px[sy * kCrtW + sx] = v;
+                }
+                s_crt_tex = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, kCrtW, kScreenH);
                 if (s_crt_tex != nullptr) {
-                    SDL_UpdateTexture(s_crt_tex, nullptr, px, 4);
+                    SDL_UpdateTexture(s_crt_tex, nullptr, px, kCrtW * 4);
                     SDL_SetTextureBlendMode(s_crt_tex, SDL_BLENDMODE_BLEND);
                     s_crt_ren = renderer_;
                 }
@@ -1016,8 +996,8 @@ void VnEngine::render(float elapsed, bool paused) {
                     fill(renderer_, 0, lid_h, kScreenW, 2, 224, 246, 255, sa);
                     fill(renderer_, 0, kScreenH - lid_h - 2, kScreenW, 2, 224, 246, 255, sa);
                 } else if (trans_kind_ == "circle") {
-                    // Cached 60x34 smooth circular iris mask (1 draw call!)
-                    constexpr int kCW = 60, kCH = 34;
+                    // Cached 64x36 (16px-aligned width for PSP GU) smooth circular iris mask (1 draw call!)
+                    constexpr int kCW = 64, kCH = 36;
                     static SDL_Texture *s_circ_tex = nullptr;
                     static SDL_Renderer *s_circ_ren = nullptr;
                     if (s_circ_tex != nullptr && s_circ_ren != renderer_) {
@@ -1066,8 +1046,8 @@ void VnEngine::render(float elapsed, bool paused) {
                     }
                     fill(renderer_, 0, 0, kScreenW, kScreenH, 8, 12, 16, static_cast<std::uint8_t>(ease * 115.f));
                 } else if (trans_kind_ == "mosaic") {
-                    // Progressive blocky mosaic dissolve matching PC zzex_mosaic_01_00_1 (30x17 texture = 1 draw call!)
-                    constexpr int kMW = 30, kMH = 17;
+                    // Progressive blocky mosaic dissolve matching PC zzex_mosaic_01_00_1 (32x18 GU-aligned = 1 draw call!)
+                    constexpr int kMW = 32, kMH = 18;
                     static SDL_Texture *s_mos_tex = nullptr;
                     static SDL_Renderer *s_mos_ren = nullptr;
                     static std::uint8_t s_mos_thr[kMW * kMH];
@@ -1116,77 +1096,42 @@ void VnEngine::render(float elapsed, bool paused) {
                         SDL_RenderCopy(renderer_, s_mos_tex, nullptr, &dst);
                     }
                 } else if (trans_kind_ == "slide_u" || trans_kind_ == "slide_d") {
-                    constexpr int kFE = 24;
-                    static SDL_Texture *s_fe_v = nullptr;
-                    static SDL_Renderer *s_fe_vr = nullptr;
-                    if (s_fe_v != nullptr && s_fe_vr != renderer_) {
-                        SDL_DestroyTexture(s_fe_v);
-                        s_fe_v = nullptr;
-                    }
-                    if (s_fe_v == nullptr) {
-                        std::uint32_t px[kFE];
-                        for (int k = 0; k < kFE; ++k) {
-                            const float ft = static_cast<float>(k) / static_cast<float>(kFE - 1);
-                            const std::uint8_t fa = static_cast<std::uint8_t>((1.f - ft * ft * (3.f - 2.f * ft)) * 250.f);
-                            px[k] = static_cast<std::uint32_t>(fa) << 24;
-                        }
-                        s_fe_v = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1, kFE);
-                        if (s_fe_v != nullptr) {
-                            SDL_UpdateTexture(s_fe_v, nullptr, px, 4);
-                            SDL_SetTextureBlendMode(s_fe_v, SDL_BLENDMODE_BLEND);
-                            SDL_SetTextureScaleMode(s_fe_v, SDL_ScaleModeNearest);
-                            s_fe_vr = renderer_;
-                        }
-                    }
+                    // 8 smooth 3px solid strips (zero VRAM, immune to PSP GU 1xN texture stride bugs!)
+                    constexpr int kSteps = 8;
+                    constexpr int kStepH = 3;
                     const int sh = static_cast<int>(kScreenH * ease);
                     if (trans_kind_ == "slide_d") {
                         fill(renderer_, 0, 0, kScreenW, sh, 0, 0, 0, 250);
-                        if (s_fe_v != nullptr) {
-                            SDL_Rect er{0, sh, kScreenW, kFE};
-                            SDL_RenderCopy(renderer_, s_fe_v, nullptr, &er);
+                        for (int k = 0; k < kSteps; ++k) {
+                            const float ft = static_cast<float>(k + 1) / static_cast<float>(kSteps + 1);
+                            const std::uint8_t fa = static_cast<std::uint8_t>((1.f - ft * ft * (3.f - 2.f * ft)) * 250.f);
+                            fill(renderer_, 0, sh + k * kStepH, kScreenW, kStepH, 0, 0, 0, fa);
                         }
                     } else {
                         fill(renderer_, 0, kScreenH - sh, kScreenW, sh, 0, 0, 0, 250);
-                        if (s_fe_v != nullptr) {
-                            SDL_Rect er{0, kScreenH - sh - kFE, kScreenW, kFE};
-                            SDL_RenderCopyEx(renderer_, s_fe_v, nullptr, &er, 0.0, nullptr, SDL_FLIP_VERTICAL);
+                        for (int k = 0; k < kSteps; ++k) {
+                            const float ft = static_cast<float>(k + 1) / static_cast<float>(kSteps + 1);
+                            const std::uint8_t fa = static_cast<std::uint8_t>((1.f - ft * ft * (3.f - 2.f * ft)) * 250.f);
+                            fill(renderer_, 0, kScreenH - sh - (k + 1) * kStepH, kScreenW, kStepH, 0, 0, 0, fa);
                         }
                     }
                 } else {
-                    constexpr int kFE = 28;
-                    static SDL_Texture *s_fe_h = nullptr;
-                    static SDL_Renderer *s_fe_hr = nullptr;
-                    if (s_fe_h != nullptr && s_fe_hr != renderer_) {
-                        SDL_DestroyTexture(s_fe_h);
-                        s_fe_h = nullptr;
-                    }
-                    if (s_fe_h == nullptr) {
-                        std::uint32_t px[kFE];
-                        for (int k = 0; k < kFE; ++k) {
-                            const float ft = static_cast<float>(k) / static_cast<float>(kFE - 1);
-                            const std::uint8_t fa = static_cast<std::uint8_t>((1.f - ft * ft * (3.f - 2.f * ft)) * 250.f);
-                            px[k] = static_cast<std::uint32_t>(fa) << 24;
-                        }
-                        s_fe_h = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, kFE, 1);
-                        if (s_fe_h != nullptr) {
-                            SDL_UpdateTexture(s_fe_h, nullptr, px, kFE * 4);
-                            SDL_SetTextureBlendMode(s_fe_h, SDL_BLENDMODE_BLEND);
-                            SDL_SetTextureScaleMode(s_fe_h, SDL_ScaleModeNearest);
-                            s_fe_hr = renderer_;
-                        }
-                    }
+                    constexpr int kSteps = 8;
+                    constexpr int kStepW = 4;
                     const int sw = static_cast<int>(kScreenW * ease);
                     if (trans_kind_ == "slide_r") {
                         fill(renderer_, 0, 0, sw, kScreenH, 0, 0, 0, 250);
-                        if (s_fe_h != nullptr) {
-                            SDL_Rect er{sw, 0, kFE, kScreenH};
-                            SDL_RenderCopy(renderer_, s_fe_h, nullptr, &er);
+                        for (int k = 0; k < kSteps; ++k) {
+                            const float ft = static_cast<float>(k + 1) / static_cast<float>(kSteps + 1);
+                            const std::uint8_t fa = static_cast<std::uint8_t>((1.f - ft * ft * (3.f - 2.f * ft)) * 250.f);
+                            fill(renderer_, sw + k * kStepW, 0, kStepW, kScreenH, 0, 0, 0, fa);
                         }
                     } else {
                         fill(renderer_, kScreenW - sw, 0, sw, kScreenH, 0, 0, 0, 250);
-                        if (s_fe_h != nullptr) {
-                            SDL_Rect er{kScreenW - sw - kFE, 0, kFE, kScreenH};
-                            SDL_RenderCopyEx(renderer_, s_fe_h, nullptr, &er, 0.0, nullptr, SDL_FLIP_HORIZONTAL);
+                        for (int k = 0; k < kSteps; ++k) {
+                            const float ft = static_cast<float>(k + 1) / static_cast<float>(kSteps + 1);
+                            const std::uint8_t fa = static_cast<std::uint8_t>((1.f - ft * ft * (3.f - 2.f * ft)) * 250.f);
+                            fill(renderer_, kScreenW - sw - (k + 1) * kStepW, 0, kStepW, kScreenH, 0, 0, 0, fa);
                         }
                     }
                 }

@@ -1,3 +1,12 @@
+## v0.3.18
+
+- **Fixed PSP hardware colored garbage stripes above the `Original` textbox (`src/vn_render.cpp`):** on real Sony PSP hardware, SDL2's GU renderer pads texture rows to 16-byte / 16-pixel stride, so `1×28` (`s_feather_tex`), `1×24` (`s_fe_v`), `28×1` (`s_fe_h`), and `1×272` (`s_crt_tex`) static textures sampled uninitialized VRAM garbage (purple/cyan/yellow horizontal stripes). Replaced the gradient feathers with **14 / 8 zero-VRAM solid `fill()` bands**, widened `s_crt_tex` fallback to 16px-aligned `16×272`, and aligned `s_mos_tex` (`32×18`) and `s_circ_tex` (`64×36`) to 16px widths.
+- Synced `kVersion` and `APP_VERSION` to **`0.3.18`**.
+
+> **Note:** No copyrighted game files are included. Supply your own PC copy of the game.
+
+---
+
 ## v0.3.17
 
 - **Exact PC `function_tt.nut` FX timings (replacing v0.3.16 global multipliers):**

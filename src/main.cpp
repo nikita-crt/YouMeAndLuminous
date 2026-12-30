@@ -67,7 +67,7 @@ namespace {
 
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 272;
-constexpr const char *kVersion = "0.3.17";
+constexpr const char *kVersion = "0.3.18";
 
 static std::string detect_player_name() {
 #ifdef __PSP__
